@@ -60,29 +60,36 @@ solvity-mvp/
 │   │   │   ├── text-extraction.ts    # extrae texto de txt/csv/xlsx/xls/pdf
 │   │   │   ├── files.service.ts      # valida tipo/tamaño, extrae, sube a Spaces
 │   │   │   └── files.controller.ts   # POST /api/files/upload
-│   │   └── translation/              # traducción de documentos al español
-│   │       ├── chunking.ts           # parte el texto en fragmentos por párrafo
-│   │       ├── translation.service.ts # prompt de traductor + fragmentos en paralelo
-│   │       └── translation.controller.ts # POST /api/translate
+│   │   ├── translation/               # traducción de documentos al español
+│   │   │   ├── chunking.ts           # parte el texto en fragmentos por párrafo
+│   │   │   ├── translation.service.ts # clasifica registro + traduce fragmentos (translateText() reutilizable)
+│   │   │   ├── translation.controller.ts # POST /api/translate
+│   │   │   └── workbook-rebuild.ts   # reconstruye .xlsx/.xls desde el texto traducido
+│   │   ├── openai/openai.service.ts  # llama a Whisper (OpenAI) — único punto que sale a OpenAI, no Anthropic
+│   │   └── transcription/            # transcribe video/audio y lo traduce
+│   │       ├── transcription.service.ts # Whisper -> TranslationService.translateText()
+│   │       └── transcription.controller.ts # POST /api/transcribe
 │   ├── package.json
 │   ├── .env                   # variables reales (no se sube al repo)
-│   └── .env.example           # las 20 variables documentadas, sin secretos
+│   └── .env.example           # todas las variables documentadas, sin secretos
 └── frontend/
     ├── src/
     │   ├── App.tsx             # orquesta: auth gate, vista activa (chat/traducir), conversaciones
     │   ├── auth/                # AuthContext (JWT en localStorage), AuthScreen (login/registro)
     │   ├── components/
     │   │   ├── Header.tsx
-    │   │   ├── ViewTabs.tsx           # cambia entre Chat y Traducir documento
+    │   │   ├── ViewTabs.tsx           # cambia entre Chat, Traducir y Video
     │   │   ├── ConversationTabs.tsx   # barra de pestañas (máx. 5 conversaciones)
     │   │   ├── ChatWindow.tsx
     │   │   ├── ChatInput.tsx    # incluye botón de adjuntar documento (📎)
     │   │   ├── MessageBubble.tsx
-    │   │   └── TranslateView.tsx      # subir documento → descargar traducido (sin previsualizar)
+    │   │   ├── TranslateView.tsx      # subir documento → descargar traducido (sin previsualizar)
+    │   │   └── TranscribeView.tsx     # subir video/audio → descargar transcripción traducida
     │   ├── services/
     │   │   ├── api.ts           # chat + CRUD de conversaciones
     │   │   ├── filesApi.ts      # upload de documentos
-    │   │   └── translationApi.ts # traducción + descarga (Blob desde fileBase64)
+    │   │   ├── translationApi.ts # traducción + descarga (Blob desde fileBase64)
+    │   │   └── transcriptionApi.ts # transcripción — reusa TranslationResult/downloadTranslation
     │   ├── index.css           # design tokens + variables de layout responsivo
     │   └── .env.production      # VITE_API_URL=/api (ruta relativa, para producción)
     ├── package.json
@@ -110,13 +117,17 @@ solvity-mvp/
    - **Verificado de punta a punta contra el servidor real** (no solo "debería andar"): sitio responde 200 por la IP pública, `/api` proxea correctamente (401 sin token), registro→login→ruta protegida funciona completo, migración de `users` se aplicó sola en el primer arranque sobre una base nueva, gzip y cache headers correctos, límite de subida (413) confirmado con `curl -v` real, puerto 3000 del backend confirmado NO alcanzable desde internet (solo por 127.0.0.1).
    - **Dos bugs reales encontrados y corregidos en el camino** (no hipotéticos — reproducidos y re-verificados contra el Droplet): (1) `setup-servidor.sh` dejaba `/etc/solvity` como `root:root`, y el usuario `solvity` no podía ni entrar a la carpeta — el servicio de systemd habría fallado leyendo `backend.env`. Corregido a `root:solvity`. (2) `backup-db.sh` no tenía ningún `cd` propio: heredaba el directorio de quien lo invocara, y corrido a mano desde `/root` (algo que cualquiera haría para probarlo) el `find` interno fallaba en silencio por `set -e`, sin imprimir el "OK" aunque el respaldo sí se hubiera hecho. Corregido con un `cd "$DESTINO"` explícito.
    - **Aún sin probar en producción** (por costo/alcance, no por limitación técnica): traducción de documentos, cupo diario de IA, y el diseño responsivo visto en el celular real contra la IP pública.
+9. **Transcripción y traducción de video/audio** — pestaña **🎬 Video** (`TranscribeView.tsx`). `POST /api/transcribe` recibe un video/audio (`.mp3 .mp4 .mpeg .mpga .m4a .wav .webm`, **sin `.mov`** — no lo acepta la API de OpenAI, hay que convertirlo a `.mp4` antes de subirlo; límite `MAX_MEDIA_UPLOAD_SIZE_MB`, 24 por defecto, un poco por debajo del límite duro de 25MB de la API), lo transcribe con **Whisper de OpenAI** (`openai/openai.service.ts`, modelo `WHISPER_MODEL`, por defecto `gpt-4o-mini-transcribe` — la mitad de precio que `gpt-4o-transcribe`/`whisper-1`: $0.003/min vs $0.006/min, confirmado en `developers.openai.com/api/docs/pricing` en 2026), y traduce la transcripción al español **reutilizando el mismo pipeline de traducción de documentos** (`TranslationService.translateText()`, extraído de `translateDocument()` para no duplicar la clasificación de registro + fragmentos en paralelo). Único punto del proyecto que llama a un proveedor de IA que no es Anthropic.
+   - **Es la primera llamada del proyecto a OpenAI** — necesita su propia API key (`OPENAI_API_KEY`), con costo y facturación separados de Anthropic.
+   - **El cupo se cobra en DOS pasos, no en uno** (a diferencia de la traducción de documentos): 1 unidad para la llamada a Whisper, cobrada ANTES de transcribir; y fragmentos+1 para la traducción, cobrada DESPUÉS, porque su costo depende de cuánto texto salió de la transcripción — no se sabe hasta que Whisper ya corrió. Si el cupo se agota justo en el segundo paso, la transcripción (que ya costó dinero en OpenAI) no se puede deshacer. Es una limitación conocida y documentada, no un descuido: los dos costos son secuenciales, no se pueden reservar de una sola vez.
+   - **Sin previsualización**, igual que la traducción de documentos — mismo patrón, mismo pedido del usuario.
 
 ## Qué falta (pendiente, en orden sugerido)
 
-1. **Audio (fuera de alcance por ahora)** — decisión ya tomada con el usuario: transcribir audio requeriría un servicio de speech-to-text aparte (ej. Whisper de OpenAI), que implica otra API key y otro costo. Se pospuso a una fase futura.
-2. **Dominio + HTTPS** — el usuario todavía no tiene dominio comprado. Cuando lo tenga: apuntar dos registros A (`@` y `www`) a `157.230.188.126`, cambiar `server_name _;` por el dominio real en `/etc/nginx/sites-available/solvity` del servidor, actualizar `FRONTEND_ORIGIN` en `/etc/solvity/backend.env`, y correr `sudo certbot --nginx -d tudominio.com -d www.tudominio.com` (docs/DESPLIEGUE.md pasos 2 y 7).
-3. **Probar en producción lo que sigue sin ejercitarse**: traducción de documentos, cupo diario de IA (`DAILY_AI_CALL_LIMIT`), y el diseño responsivo desde un celular real contra la IP pública (en local sí se probó y se corrigió un bug de CORS/localhost, ver más abajo).
-4. **Soporte para `.docx`** — descartado por ahora (decisión del usuario, 2026-09-03): agregarlo bien implica aislar tres operaciones en `child_process` por la misma fragilidad de `pdf-parse`/zlib que afecta a PDF (ver "Decisiones de diseño"). Se puede retomar si hace falta; la investigación de factibilidad ya está hecha.
+1. **Dominio + HTTPS** — el usuario todavía no tiene dominio comprado. Cuando lo tenga: apuntar dos registros A (`@` y `www`) a `157.230.188.126`, cambiar `server_name _;` por el dominio real en `/etc/nginx/sites-available/solvity` del servidor, actualizar `FRONTEND_ORIGIN` en `/etc/solvity/backend.env`, y correr `sudo certbot --nginx -d tudominio.com -d www.tudominio.com` (docs/DESPLIEGUE.md pasos 2 y 7).
+2. **Probar en producción lo que sigue sin ejercitarse**: traducción de documentos, transcripción de video, cupo diario de IA (`DAILY_AI_CALL_LIMIT`), y el diseño responsivo desde un celular real contra la IP pública (en local sí se probó y se corrigió un bug de CORS/localhost, ver más abajo).
+3. **Soporte para `.docx`** — descartado por ahora (decisión del usuario, 2026-09-03): agregarlo bien implica aislar tres operaciones en `child_process` por la misma fragilidad de `pdf-parse`/zlib que afecta a PDF (ver "Decisiones de diseño"). Se puede retomar si hace falta; la investigación de factibilidad ya está hecha.
+4. **`.mov` para transcripción** — descartado por ahora: la API de OpenAI no lo acepta directamente, haría falta convertirlo con `ffmpeg` en el servidor (una dependencia de sistema nueva, fuera de alcance para este MVP). Es el formato por defecto de video en iPhone, así que es una limitación real de uso, no solo teórica.
 
 ## Variables de entorno necesarias (backend/.env)
 
@@ -132,6 +143,8 @@ CONVERSATION_TTL_SECONDS=172800
 ANTHROPIC_API_KEY=<clave real>
 ANTHROPIC_MODEL=claude-sonnet-5
 ANTHROPIC_MAX_TOKENS=1024
+OPENAI_API_KEY=<clave real>   # proveedor DISTINTO, solo para transcripción de video (Whisper)
+WHISPER_MODEL=gpt-4o-mini-transcribe   # opcional, tiene default en el código
 DO_SPACES_ENDPOINT=https://nyc3.digitaloceanspaces.com
 DO_SPACES_REGION=nyc3
 DO_SPACES_BUCKET=solvity-uploads
@@ -139,7 +152,8 @@ DO_SPACES_KEY=<access key>
 DO_SPACES_SECRET=<secret key>
 MAX_UPLOAD_SIZE_MB=8
 MAX_EXTRACTED_CHARS=6000
-MAX_TRANSLATION_CHARS=30000   # opcional, tiene default en el código
+MAX_TRANSLATION_CHARS=30000   # opcional, tiene default en el código (aplica también a transcripciones)
+MAX_MEDIA_UPLOAD_SIZE_MB=24   # opcional; tope para video/audio a transcribir (límite duro de OpenAI: 25MB)
 DAILY_AI_CALL_LIMIT=100       # opcional; cupo diario de llamadas al modelo por usuario (0 = sin límite)
 PORT=3000
 FRONTEND_ORIGIN=http://localhost:5173

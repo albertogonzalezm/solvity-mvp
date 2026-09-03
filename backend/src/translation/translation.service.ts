@@ -133,31 +133,23 @@ export class TranslationService {
       );
     }
 
-    const chunks = splitIntoChunks(text, CHUNK_TARGET_CHARS);
+    const chunkCountEstimate = splitIntoChunks(text, CHUNK_TARGET_CHARS).length;
 
     // Una llamada de clasificación + un fragmento = una llamada al modelo
     // cada uno. Se cobran todas de una vez, antes de gastar nada, para que
     // un documento largo no se traduzca a medias cuando el usuario está
     // cerca del tope de su cupo.
-    const totalCalls = chunks.length + 1;
-    await this.quotaService.consume(userId, totalCalls, `traducción de ${originalName}`);
+    await this.quotaService.consume(
+      userId,
+      chunkCountEstimate + 1,
+      `traducción de ${originalName}`,
+    );
 
     this.logger.log(
-      `Traduciendo "${originalName}": ${text.length} caracteres en ${chunks.length} fragmento(s) + 1 clasificación`,
+      `Traduciendo "${originalName}": ${text.length} caracteres en ${chunkCountEstimate} fragmento(s) + 1 clasificación`,
     );
 
-    const registerDescription = await this.classifyRegister(text);
-    this.logger.log(`Registro detectado para "${originalName}": ${registerDescription}`);
-
-    // Los fragmentos son independientes entre sí — pero todos comparten la
-    // MISMA descripción de registro, para que el documento completo quede
-    // consistente en vez de que cada fragmento "adivine" el tono por su
-    // cuenta. Con el límite de caracteres de arriba son máximo 4 llamadas
-    // simultáneas.
-    const translated = await Promise.all(
-      chunks.map((chunk, i) => this.translateChunk(chunk, i, registerDescription)),
-    );
-    const translatedText = translated.join('\n\n');
+    const { translatedText, chunkCount } = await this.translateText(text);
 
     const { bytes, mimeType, outputExtension } = this.buildOutputFile(extension, translatedText);
 
@@ -167,8 +159,37 @@ export class TranslationService {
       mimeType,
       fileBase64: bytes.toString('base64'),
       sourceChars: text.length,
-      chunks: chunks.length,
+      chunks: chunkCount,
     };
+  }
+
+  /**
+   * Traduce un texto arbitrario al español: lo trocea, clasifica su registro
+   * una sola vez (para que todos los fragmentos traduzcan con el mismo tono)
+   * y traduce los fragmentos en paralelo. NO cobra cupo — eso lo hace quien
+   * llama, porque el costo total que hay que reservar depende de qué más
+   * haga esa llamada (ej. transcription.service.ts también cobra la llamada
+   * a Whisper, aparte de esto).
+   *
+   * Es el mismo pipeline que usa `translateDocument`, extraído para que
+   * `transcription.service.ts` (traducir la transcripción de un video) lo
+   * reutilice sin duplicar la lógica de clasificación de registro.
+   */
+  async translateText(text: string): Promise<{ translatedText: string; chunkCount: number }> {
+    const chunks = splitIntoChunks(text, CHUNK_TARGET_CHARS);
+    const registerDescription = await this.classifyRegister(text);
+    this.logger.log(`Registro detectado: ${registerDescription}`);
+
+    // Los fragmentos son independientes entre sí — pero todos comparten la
+    // MISMA descripción de registro, para que el texto completo quede
+    // consistente en vez de que cada fragmento "adivine" el tono por su
+    // cuenta. Con el límite de caracteres de la traducción de documentos son
+    // máximo 4 llamadas simultáneas; una transcripción larga podría ser más.
+    const translated = await Promise.all(
+      chunks.map((chunk, i) => this.translateChunk(chunk, i, registerDescription)),
+    );
+
+    return { translatedText: translated.join('\n\n'), chunkCount: chunks.length };
   }
 
   /**

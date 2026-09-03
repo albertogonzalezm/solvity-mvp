@@ -1,4 +1,4 @@
-export type View = 'chat' | 'translate';
+export type View = 'chat' | 'translate' | 'transcribe';
 
 interface Props {
   view: View;
@@ -10,6 +10,7 @@ interface Props {
 const VIEWS: Array<{ id: View; label: string; title: string }> = [
   { id: 'chat', label: '💬 Chat', title: 'Chatear con el agente' },
   { id: 'translate', label: '🌐 Traducir', title: 'Traducir un documento al español' },
+  { id: 'transcribe', label: '🎬 Video', title: 'Transcribir y traducir un video o audio' },
 ];
 
 export default function ViewTabs({ view, onChange }: Props) {

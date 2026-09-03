@@ -9,6 +9,7 @@ import { RedisModule } from './redis/redis.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { FilesModule } from './files/files.module';
 import { TranslationModule } from './translation/translation.module';
+import { TranscriptionModule } from './transcription/transcription.module';
 import { QuotaModule } from './quota/quota.module';
 import { buildDataSourceOptions } from './database.options';
 
@@ -42,6 +43,7 @@ import { buildDataSourceOptions } from './database.options';
     FilesModule,
     QuotaModule,
     TranslationModule,
+    TranscriptionModule,
     AiModule,
   ],
 })

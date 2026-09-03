@@ -9,5 +9,6 @@ import { TranslationService } from './translation.service';
   imports: [AiModule, FilesModule, QuotaModule],
   controllers: [TranslationController],
   providers: [TranslationService],
+  exports: [TranslationService],
 })
 export class TranslationModule {}

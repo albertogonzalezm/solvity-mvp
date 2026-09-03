@@ -5,6 +5,7 @@ import ConversationTabs from './components/ConversationTabs';
 import ChatWindow from './components/ChatWindow';
 import ChatInput from './components/ChatInput';
 import TranslateView from './components/TranslateView';
+import TranscribeView from './components/TranscribeView';
 import { ChatMessage, ConversationSummary } from './types';
 import { UploadResult } from './services/filesApi';
 import {
@@ -179,8 +180,10 @@ export default function App() {
           )}
           <ChatInput onSend={handleSend} disabled={isSending || !activeId} token={token} />
         </>
-      ) : (
+      ) : view === 'translate' ? (
         <TranslateView token={token} />
+      ) : (
+        <TranscribeView token={token} />
       )}
     </div>
   );

@@ -29,6 +29,7 @@ Usuario → React (frontend) → NestJS (backend) → API de Anthropic → respu
 - Node.js 18 o superior
 - pnpm 9+ (`npm install -g pnpm` si no lo tienes, o `corepack enable`)
 - Una API key de Anthropic: https://console.anthropic.com/settings/keys
+- Una API key de OpenAI (opcional, solo para transcribir video/audio): https://platform.openai.com/api-keys
 
 ## Instalación (una sola vez, desde la raíz)
 
@@ -355,6 +356,66 @@ MAX_TRANSLATION_CHARS=30000
 Subirla permite traducir documentos más largos, a costa de más tokens y más
 espera (cada 8.000 caracteres es una llamada al modelo).
 
+## Transcripción y traducción de video/audio (nuevo)
+
+Pestaña aparte (**🎬 Video**): se sube un video o audio y el backend devuelve
+un `.txt` con lo que se dice, transcrito y traducido al español. Es el
+**único punto del proyecto que llama a un proveedor de IA que no es
+Anthropic** — la transcripción usa Whisper, de OpenAI.
+
+### Cómo funciona
+
+1. `POST /api/transcribe` recibe el archivo (`.mp3 .mp4 .mpeg .mpga .m4a .wav
+   .webm` — **sin `.mov`**, ver más abajo) hasta `MAX_MEDIA_UPLOAD_SIZE_MB`
+   (24MB por defecto, justo debajo del límite duro de 25MB de la API de
+   OpenAI).
+2. Se cobra **1 unidad de cupo** para la llamada a Whisper, y se envía el
+   archivo a `POST https://api.openai.com/v1/audio/transcriptions`
+   (`openai/openai.service.ts`), con el modelo `WHISPER_MODEL`
+   (`gpt-4o-mini-transcribe` por defecto — la mitad de precio que
+   `gpt-4o-transcribe` o `whisper-1`: $0.003/min vs $0.006/min, confirmado
+   en `developers.openai.com/api/docs/pricing` en 2026).
+3. Si la transcripción supera `MAX_TRANSLATION_CHARS`, se rechaza con un
+   error explícito (mismo límite y mismo criterio que la traducción de
+   documentos).
+4. La transcripción se traduce al español **reutilizando el mismo pipeline**
+   que la traducción de documentos (`TranslationService.translateText()`):
+   clasificación de registro + fragmentos en paralelo con el mismo tono. Se
+   cobra fragmentos + 1 de cupo, en un segundo paso.
+5. Devuelve un `.txt` — no se intenta reconstruir ningún formato de video o
+   audio, ni se guarda el archivo original en ningún lado (ni en Spaces, ni
+   en OpenAI).
+
+**El cupo se cobra en dos pasos, no en uno.** A diferencia de la traducción
+de documentos (que reserva todo el cupo de una sola vez, antes de gastar
+nada), acá no se puede: el costo de la traducción depende de cuánto texto
+salió de la transcripción, que no se sabe hasta que Whisper ya corrió. Si el
+cupo se agota justo después de transcribir, la transcripción (que ya costó
+dinero en OpenAI) queda hecha pero sin traducir — es una limitación conocida
+del diseño, no un descuido.
+
+### `.mov` no está soportado
+
+Es el formato por defecto de video en iPhone, y la API de OpenAI no lo
+acepta directamente — solo `mp3, mp4, mpeg, mpga, m4a, wav, webm`.
+Soportarlo requeriría convertir el archivo con `ffmpeg` en el servidor (una
+dependencia de sistema nueva), fuera de alcance para este MVP. La interfaz
+avisa esto y sugiere convertir el video a `.mp4` antes de subirlo.
+
+### Nuevo endpoint
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/transcribe` | `multipart/form-data` con campo `file` → `{ fileName, translatedFileName, mimeType, fileBase64, sourceChars, chunks }` (misma forma que `/api/translate`) |
+
+### Variables de entorno
+
+```
+OPENAI_API_KEY=sk-...          # OBLIGATORIA para esta función — proveedor distinto, costo aparte
+WHISPER_MODEL=gpt-4o-mini-transcribe   # opcional
+MAX_MEDIA_UPLOAD_SIZE_MB=24            # opcional
+```
+
 ## Control de abuso y de costos (nuevo)
 
 Son **dos mecanismos distintos** porque resuelven problemas distintos.
@@ -370,6 +431,7 @@ no hay sesión (login, registro), cae de vuelta a la IP.
 |---|---|---|
 | `POST /api/chat` | 20 / min | Cada mensaje es una llamada al modelo |
 | `POST /api/translate` | 5 / min | Un documento largo son varias llamadas + CPU de extracción |
+| `POST /api/transcribe` | 5 / min | Cada video son dos proveedores de IA distintos (Whisper + Claude) y varios MB de subida |
 | `POST /api/files/upload` | 10 / min | Gasta almacenamiento en Spaces y CPU |
 | `POST /api/auth/login` | 10 / min | Freno de fuerza bruta de contraseñas |
 | `POST /api/auth/register` | 5 / hora | Sin esto se crean usuarios en masa, y cada uno trae su propio cupo |
@@ -390,6 +452,12 @@ Colombia, no UTC):
   registro** (un documento de 30.000 caracteres consume 5: 4 fragmentos + 1),
   y se cobran todas juntas antes de gastar nada, para que un documento no se
   traduzca a medias al llegar al tope.
+- Una transcripción de video consume **1 por la llamada a Whisper, más
+  fragmentos + 1 por la traducción de esa transcripción** — pero en DOS pasos
+  separados, no de una sola vez: el costo de la traducción no se sabe hasta
+  que Whisper ya transcribió. Si el cupo se agota en el segundo paso, la
+  transcripción (que ya costó dinero en OpenAI) queda hecha pero sin
+  traducir.
 - Al pasarse, el backend responde `429` con un mensaje claro que el frontend
   ya muestra en rojo.
 
@@ -542,12 +610,20 @@ hechos:
 - **Agentes especializados**: distintos `SYSTEM_PROMPT` / herramientas según el caso de
   uso (productividad, seguimiento comercial, etc.), tal como está descrito en el estudio
   de mercado del proyecto.
-- **Rate limiting** en el backend para controlar costos de la API de IA.
+- **Soporte para `.docx` y `.mov`**: investigado, descartado por ahora — ver "Decisiones
+  de diseño" en `Context.md`.
 
-## Cambiar a OpenAI en vez de Anthropic
+## Cambiar de proveedor de IA
 
-Si prefieren usar OpenAI, solo hay que tocar `backend/src/ai/ai.service.ts`: cambiar la
-URL (`https://api.openai.com/v1/chat/completions`), el header de autenticación
-(`Authorization: Bearer <key>`) y el formato del body/response. El resto del proyecto
-(controller, DTOs, frontend) no cambia, porque toda la lógica del proveedor está aislada
-en ese único archivo.
+Dos proveedores distintos, dos lugares distintos:
+
+- **El chat y la traducción de texto** (Claude/Anthropic) están aislados en
+  `backend/src/ai/ai.service.ts`. Para usar OpenAI ahí también, hay que cambiar la URL
+  (`https://api.openai.com/v1/chat/completions`), el header de autenticación
+  (`Authorization: Bearer <key>`) y el formato del body/response. El resto del proyecto
+  (controller, DTOs, frontend) no cambia, porque toda la lógica del proveedor está aislada
+  en ese único archivo.
+- **La transcripción de video/audio** (`backend/src/openai/openai.service.ts`) **ya usa
+  OpenAI** (Whisper) — es la única llamada del proyecto que no va a Claude, porque
+  Anthropic no ofrece transcripción de audio. No hay nada que cambiar ahí a menos que se
+  quiera probar otro proveedor de speech-to-text.
