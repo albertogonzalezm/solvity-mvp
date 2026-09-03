@@ -1,0 +1,11 @@
+{
+  "name": "solvity-mvp",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.7.0",
+  "scripts": {
+    "dev:backend": "pnpm --filter solvity-backend start:dev",
+    "dev:frontend": "pnpm --filter solvity-frontend dev",
+    "build": "pnpm --filter solvity-backend build && pnpm --filter solvity-frontend build"
+  }
+}

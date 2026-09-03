@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: solvity
+      POSTGRES_PASSWORD: solvity
+      POSTGRES_DB: solvity
+    ports:
+      - '5432:5432'
+    volumes:
+      - solvity_db_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - solvity_redis_data:/data
+
+volumes:
+  solvity_db_data:
+  solvity_redis_data:

@@ -1,0 +1,100 @@
+:root {
+  /* Paleta: navy profundo + ámbar cálido (el "colega") + menta (la IA) */
+  --color-bg: #12131c;
+  --color-bg-panel: #191b28;
+  --color-bg-elevated: #21243a;
+  --color-border: #2f3350;
+  --color-text: #f2f0ea;
+  --color-text-muted: #9a9dbd;
+  --color-accent: #e8a33d; /* ámbar: calidez, "colega" */
+  --color-accent-strong: #f5b85a;
+  --color-agent: #6fe3c4; /* menta: la parte IA/tecnológica */
+
+  --font-display: 'Space Grotesk', 'Segoe UI', sans-serif;
+  --font-body: 'Inter', 'Segoe UI', sans-serif;
+
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* Tokens de layout responsivo.
+     Los componentes usan estilos inline, que no admiten media queries; pero sí
+     pueden leer var(--algo). Redefiniendo estas variables en la media query de
+     abajo, todo el layout se adapta sin tocar los componentes. */
+  --pad-page: 20px; /* área de contenido: chat, vista de traducción */
+  --pad-panel-x: 20px; /* header, barras de pestañas, caja de escribir */
+  --pad-panel-y: 14px;
+  --gap-row: 10px;
+  --font-input: 14.5px;
+  --bubble-max-width: 72%;
+  --tab-max-width: 180px;
+}
+
+@media (max-width: 639px) {
+  :root {
+    --pad-page: 14px;
+    --pad-panel-x: 14px;
+    --pad-panel-y: 10px;
+    --gap-row: 8px;
+    /* Menos de 16px hace que Safari de iOS haga zoom al enfocar el campo. */
+    --font-input: 16px;
+    --bubble-max-width: 88%;
+    --tab-max-width: 140px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: radial-gradient(ellipse at top, #191c2c 0%, var(--color-bg) 55%);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* Alto de la app. En celular, 100vh incluye la barra de direcciones del
+   navegador, así que la caja de escribir queda por debajo del borde visible.
+   100dvh usa el alto realmente disponible; el 100vh de arriba es el respaldo
+   para navegadores que no entienden dvh. */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Igual que .app-shell pero para pantallas que sí pueden crecer y hacer
+   scroll (el login), en vez de ocupar exactamente el alto disponible. */
+.screen-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Detalles que estorban en pantalla angosta (ej. correos largos en el header). */
+@media (max-width: 639px) {
+  .hide-on-mobile {
+    display: none;
+  }
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-agent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

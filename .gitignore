@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+*.log
+.pnpm-store
+
+# Configuración local de Claude Code (personal, no compartida)
+.claude/settings.local.json
