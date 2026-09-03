@@ -8,14 +8,51 @@ import { splitIntoChunks } from './chunking';
 import { rebuildWorkbook } from './workbook-rebuild';
 
 /**
+ * Clasifica, en una sola frase, qué tipo de texto es el documento (registro,
+ * tono, audiencia). Se usa UNA vez por documento, no por fragmento: si cada
+ * fragmento adivinara el registro por su cuenta, dos fragmentos en paralelo
+ * del mismo documento podrían "sonar" distinto entre sí. La frase que
+ * devuelve esto se le pasa a la traducción de TODOS los fragmentos, para que
+ * el documento entero quede consistente.
+ */
+const CLASSIFICATION_SYSTEM_PROMPT = `Analizas un fragmento de un documento para describir, en UNA
+sola frase breve (máximo 25 palabras), qué tipo de texto es, para qué audiencia está escrito y en
+qué tono — para poder ajustar el registro de una traducción.
+
+Ejemplos del tipo de respuesta esperada:
+- "Artículo académico formal sobre biología, dirigido a especialistas."
+- "Cuento infantil, tono cálido y sencillo, para niños de 6 a 9 años."
+- "Manual técnico de instalación de software, tono neutro y preciso."
+- "Correo informal entre colegas, tono cercano y coloquial."
+- "Contrato legal, lenguaje formal y técnico."
+
+Responde ÚNICAMENTE con esa frase, en español, sin comillas ni explicaciones adicionales.`;
+
+/** Cuánto del documento se manda a clasificar. No hace falta más para inferir el registro. */
+const CLASSIFICATION_SAMPLE_CHARS = 2000;
+const CLASSIFICATION_MAX_TOKENS = 200;
+
+/** Se usa si la clasificación falla — no debe tumbar la traducción completa por esto. */
+const FALLBACK_REGISTER_DESCRIPTION = 'Registro neutro, sin indicaciones específicas de tono o audiencia.';
+
+/**
  * Personalidad para traducir: nada de conversación, solo el texto traducido.
  * Cada fragmento se traduce por separado, así que el prompt tiene que dejar
- * claro que NO debe agregar introducciones ni cierres.
+ * claro que NO debe agregar introducciones ni cierres. Recibe la descripción
+ * de registro (de CLASSIFICATION_SYSTEM_PROMPT) para que TODOS los
+ * fragmentos traduzcan con el mismo tono, no cada uno por su cuenta.
  */
-const TRANSLATION_SYSTEM_PROMPT = `Eres un traductor profesional. Traduces al español (variante neutra
-de Latinoamérica) el texto que recibes, que es un fragmento de un documento más grande.
+function buildTranslationSystemPrompt(registerDescription: string): string {
+  return `Eres un traductor profesional. Traduces al español (variante neutra de Latinoamérica) el
+texto que recibes, que es un fragmento de un documento más grande.
+
+Tipo de documento (para ajustar el registro de la traducción): ${registerDescription}
 
 Reglas estrictas:
+- Ajusta el vocabulario, el tono y el nivel de formalidad de la traducción para que sea coherente
+  con el tipo de documento de arriba. Por ejemplo: un texto académico debe sonar formal y preciso;
+  un cuento infantil debe sonar simple, cálido y apropiado para niños; un manual técnico debe usar
+  la terminología técnica correcta; una conversación informal debe sonar natural y cercana, no rígida.
 - Responde ÚNICAMENTE con la traducción. Sin saludos, sin explicaciones, sin comentarios,
   sin decir "aquí está la traducción", sin envolver el resultado en bloques de código.
 - Conserva la estructura original: saltos de línea, párrafos, listas, viñetas, numeración,
@@ -26,7 +63,8 @@ Reglas estrictas:
 - No resumas, no expandas y no omitas nada. Traduce todo el fragmento.
 - Deja sin traducir los nombres propios, marcas, direcciones de correo, URLs, códigos y
   fragmentos de código fuente.
-- Si un tramo ya está en español, devuélvelo tal cual.`;
+- Si un tramo ya está en español, devuélvelo tal cual (pero ajusta igual el registro si hace falta).`;
+}
 
 /** Tamaño objetivo de cada fragmento enviado al modelo (en caracteres). */
 const CHUNK_TARGET_CHARS = 8000;
@@ -46,13 +84,8 @@ export interface TranslationResult {
   mimeType: string;
   /** El archivo traducido, en el formato original, codificado en base64. */
   fileBase64: string;
-  /**
-   * Texto traducido plano, para la previsualización en pantalla. Siempre es
-   * texto/CSV incluso cuando el archivo de descarga es binario (.xlsx/.xls).
-   */
-  translatedText: string;
   sourceChars: number;
-  /** Cuántas llamadas al modelo hicieron falta. Útil para explicar el costo. */
+  /** En cuántos fragmentos se dividió el documento para traducirlo. */
   chunks: number;
 }
 
@@ -102,16 +135,28 @@ export class TranslationService {
 
     const chunks = splitIntoChunks(text, CHUNK_TARGET_CHARS);
 
-    // Un fragmento = una llamada al modelo. Se cobran todas de una vez, antes
-    // de gastar nada, para que un documento largo no se traduzca a medias
-    // cuando el usuario está cerca del tope de su cupo.
-    await this.quotaService.consume(userId, chunks.length, `traducción de ${originalName}`);
+    // Una llamada de clasificación + un fragmento = una llamada al modelo
+    // cada uno. Se cobran todas de una vez, antes de gastar nada, para que
+    // un documento largo no se traduzca a medias cuando el usuario está
+    // cerca del tope de su cupo.
+    const totalCalls = chunks.length + 1;
+    await this.quotaService.consume(userId, totalCalls, `traducción de ${originalName}`);
 
-    this.logger.log(`Traduciendo "${originalName}": ${text.length} caracteres en ${chunks.length} fragmento(s)`);
+    this.logger.log(
+      `Traduciendo "${originalName}": ${text.length} caracteres en ${chunks.length} fragmento(s) + 1 clasificación`,
+    );
 
-    // Los fragmentos son independientes, así que van en paralelo. Con el
-    // límite de caracteres de arriba son máximo 4 llamadas simultáneas.
-    const translated = await Promise.all(chunks.map((chunk, i) => this.translateChunk(chunk, i)));
+    const registerDescription = await this.classifyRegister(text);
+    this.logger.log(`Registro detectado para "${originalName}": ${registerDescription}`);
+
+    // Los fragmentos son independientes entre sí — pero todos comparten la
+    // MISMA descripción de registro, para que el documento completo quede
+    // consistente en vez de que cada fragmento "adivine" el tono por su
+    // cuenta. Con el límite de caracteres de arriba son máximo 4 llamadas
+    // simultáneas.
+    const translated = await Promise.all(
+      chunks.map((chunk, i) => this.translateChunk(chunk, i, registerDescription)),
+    );
     const translatedText = translated.join('\n\n');
 
     const { bytes, mimeType, outputExtension } = this.buildOutputFile(extension, translatedText);
@@ -121,10 +166,33 @@ export class TranslationService {
       translatedFileName: toTranslatedFileName(originalName, outputExtension),
       mimeType,
       fileBase64: bytes.toString('base64'),
-      translatedText,
       sourceChars: text.length,
       chunks: chunks.length,
     };
+  }
+
+  /**
+   * Una sola llamada corta, sobre una muestra del documento (no hace falta
+   * mandarlo completo), para describir su registro y así traducir todos los
+   * fragmentos con el mismo tono. Si falla por lo que sea, no tumba la
+   * traducción entera — se seguía con un registro neutro.
+   */
+  private async classifyRegister(fullText: string): Promise<string> {
+    const sample = fullText.slice(0, CLASSIFICATION_SAMPLE_CHARS);
+    try {
+      const result = await this.aiService.complete(
+        CLASSIFICATION_SYSTEM_PROMPT,
+        sample,
+        CLASSIFICATION_MAX_TOKENS,
+      );
+      const description = result.text.trim();
+      return description || FALLBACK_REGISTER_DESCRIPTION;
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo clasificar el registro del documento, se sigue con uno neutro: ${(err as Error).message}`,
+      );
+      return FALLBACK_REGISTER_DESCRIPTION;
+    }
   }
 
   /**
@@ -181,9 +249,13 @@ export class TranslationService {
     }
   }
 
-  private async translateChunk(chunk: string, index: number): Promise<string> {
+  private async translateChunk(
+    chunk: string,
+    index: number,
+    registerDescription: string,
+  ): Promise<string> {
     const result = await this.aiService.complete(
-      TRANSLATION_SYSTEM_PROMPT,
+      buildTranslationSystemPrompt(registerDescription),
       chunk,
       TRANSLATION_MAX_TOKENS,
     );

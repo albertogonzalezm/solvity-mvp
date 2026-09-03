@@ -173,30 +173,11 @@ export default function TranslateView({ token }: Props) {
 
           {getExtension(result.translatedFileName) === 'xlsx' ||
           getExtension(result.translatedFileName) === 'xls' ? (
-            <p style={{ ...mutedStyle, margin: '0 0 10px' }}>
+            <p style={{ ...mutedStyle, margin: 0 }}>
               Se conservan las hojas, filas y columnas; los colores, fórmulas y estilos del
               archivo original no se conservan.
             </p>
           ) : null}
-
-          <textarea
-            readOnly
-            value={result.translatedText}
-            aria-label="Traducción del documento"
-            style={{
-              width: '100%',
-              minHeight: 320,
-              resize: 'vertical',
-              background: 'var(--color-bg-elevated)',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md)',
-              padding: 14,
-              fontFamily: 'var(--font-body)',
-              fontSize: 'var(--font-input)',
-              lineHeight: 1.55,
-            }}
-          />
         </section>
       )}
     </div>

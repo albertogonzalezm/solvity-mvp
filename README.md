@@ -274,12 +274,17 @@ relevantes. Fuera de alcance para este MVP.
 ## Traducción de documentos (nuevo)
 
 Pestaña aparte del chat (**🌐 Traducir**): se sube un documento en otro idioma
-y el backend devuelve la traducción al español. Para `.txt`, `.csv`, `.xlsx`
-y `.xls`, la descarga sale en el **mismo formato** del original (una hoja de
-cálculo se traduce y sigue siendo una hoja de cálculo, con sus hojas, filas y
-columnas — aunque colores, fórmulas y estilos no se conservan, porque ya se
-pierden en la extracción, antes incluso de traducir). Los `.pdf` son la
-excepción: se devuelven como `.txt`, no como PDF (ver más abajo por qué).
+y el backend devuelve la traducción al español, lista para descargar — no hay
+previsualización del texto traducido en pantalla, a propósito (decisión del
+usuario): solo el archivo. Para `.txt`, `.csv`, `.xlsx` y `.xls`, la descarga
+sale en el **mismo formato** del original (una hoja de cálculo se traduce y
+sigue siendo una hoja de cálculo, con sus hojas, filas y columnas — aunque
+colores, fórmulas y estilos no se conservan, porque ya se pierden en la
+extracción, antes incluso de traducir). Los `.pdf` son la excepción: se
+devuelven como `.txt`, no como PDF (ver más abajo por qué).
+
+La traducción **ajusta el registro** (formal/informal, técnico, para niños,
+etc.) al tipo de documento detectado — ver el paso 4 de "Cómo funciona".
 
 Reutiliza la misma extracción de texto que la carga de documentos
 (`files/text-extraction.ts`), así que acepta las mismas extensiones:
@@ -295,10 +300,18 @@ Reutiliza la misma extracción de texto que la carga de documentos
 3. El texto se parte en fragmentos de ~8.000 caracteres cortando en límites
    de párrafo (`translation/chunking.ts`), para que ninguna llamada al modelo
    se quede sin espacio de salida.
-4. Los fragmentos se traducen **en paralelo** con `AiService.complete()`,
-   usando un system prompt de traductor (`TRANSLATION_SYSTEM_PROMPT` en
+4. Antes de traducir, **una sola llamada corta** clasifica el registro del
+   documento (tipo de texto, tono, audiencia — ej. "cuento infantil, tono
+   cálido" o "artículo académico formal") a partir de una muestra de 2.000
+   caracteres. Se hace una vez por documento, no por fragmento: si cada
+   fragmento adivinara el tono por su cuenta, dos fragmentos en paralelo del
+   mismo documento podrían sonar distinto entre sí. Si esta llamada falla,
+   no tumba la traducción — sigue con un registro neutro.
+5. Los fragmentos se traducen **en paralelo** con `AiService.complete()`,
+   todos con el mismo registro detectado en el paso anterior, usando un
+   system prompt de traductor (`buildTranslationSystemPrompt()` en
    `translation/translation.service.ts`) distinto al del agente conversacional.
-5. Las traducciones se vuelven a unir en orden. Para `.xlsx`/`.xls`,
+6. Las traducciones se vuelven a unir en orden. Para `.xlsx`/`.xls`,
    `translation/workbook-rebuild.ts` reconstruye la hoja de cálculo separando
    el texto traducido por los marcadores `--- Hoja: <nombre> ---` que ya trae
    desde la extracción, y usa `XLSX.read(csv, { type: 'string' })` para
@@ -331,7 +344,7 @@ una función que ya funcionaba (la subida de PDF al chat) por esta.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/translate` | `multipart/form-data` con campo `file` → `{ fileName, translatedFileName, mimeType, fileBase64, translatedText, sourceChars, chunks }` |
+| POST | `/api/translate` | `multipart/form-data` con campo `file` → `{ fileName, translatedFileName, mimeType, fileBase64, sourceChars, chunks }` |
 
 ### Variable de entorno opcional
 
@@ -373,9 +386,10 @@ contador de llamadas al modelo por usuario y por día calendario (hora de
 Colombia, no UTC):
 
 - Un mensaje de chat consume **1**.
-- Una traducción consume **una por fragmento** (un documento de 30.000
-  caracteres consume 4), y se cobran todas juntas antes de gastar nada, para
-  que un documento no se traduzca a medias al llegar al tope.
+- Una traducción consume **una por fragmento, más una de clasificación de
+  registro** (un documento de 30.000 caracteres consume 5: 4 fragmentos + 1),
+  y se cobran todas juntas antes de gastar nada, para que un documento no se
+  traduzca a medias al llegar al tope.
 - Al pasarse, el backend responde `429` con un mensaje claro que el frontend
   ya muestra en rojo.
 

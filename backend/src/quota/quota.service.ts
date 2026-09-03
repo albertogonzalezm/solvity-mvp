@@ -34,7 +34,9 @@ export class QuotaService {
 
   /**
    * Reserva `units` llamadas al modelo del cupo del usuario, o lanza 429.
-   * Una traducción de 4 fragmentos consume 4; un mensaje de chat consume 1.
+   * Una traducción de 4 fragmentos consume 5 (los fragmentos + 1 llamada de
+   * clasificación de registro, que se hace una sola vez por documento); un
+   * mensaje de chat consume 1.
    *
    * Incrementa primero y devuelve lo reservado si se pasó del cupo, para que
    * dos requests simultáneas no puedan colarse las dos por encima del límite.
