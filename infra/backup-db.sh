@@ -25,6 +25,15 @@ else
 fi
 
 mkdir -p "$DESTINO"
+# Entra a $DESTINO explícitamente. Sin esto, el script hereda el directorio
+# de trabajo de quien lo invoque — bajo cron eso es el home de solvity y no
+# pasa nada, pero si alguna vez lo corres a mano con `sudo -u solvity` desde
+# una carpeta que solvity no puede leer (ej. /root), el `find` de más abajo
+# no logra "volver" a esa carpeta al terminar. Con `set -e` activo eso aborta
+# el script en silencio: el respaldo ya se había hecho, pero el mensaje final
+# de "OK" nunca se imprime, y parece que falló sin haber fallado. Verificado
+# reproduciendo el problema y confirmando que este cd lo elimina.
+cd "$DESTINO"
 ARCHIVO="$DESTINO/solvity-$(date +%Y%m%d-%H%M%S).sql.gz"
 
 # --no-owner permite restaurar en una base con otro usuario dueño, algo que
