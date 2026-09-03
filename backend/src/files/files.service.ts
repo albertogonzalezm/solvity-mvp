@@ -2,17 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { SpacesService } from '../spaces/spaces.service';
-import { extractText } from './text-extraction';
+import { CONTENT_TYPES, extractText } from './text-extraction';
 
 const ALLOWED_EXTENSIONS = new Set(['txt', 'csv', 'xlsx', 'xls', 'pdf']);
-
-const CONTENT_TYPES: Record<string, string> = {
-  txt: 'text/plain',
-  csv: 'text/csv',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  xls: 'application/vnd.ms-excel',
-  pdf: 'application/pdf',
-};
 
 export interface UploadResult {
   fileName: string;

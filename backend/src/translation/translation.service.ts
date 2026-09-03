@@ -1,9 +1,11 @@
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiService } from '../ai/ai.service';
+import { CONTENT_TYPES } from '../files/text-extraction';
 import { FilesService } from '../files/files.service';
 import { QuotaService } from '../quota/quota.service';
 import { splitIntoChunks } from './chunking';
+import { rebuildWorkbook } from './workbook-rebuild';
 
 /**
  * Personalidad para traducir: nada de conversación, solo el texto traducido.
@@ -18,6 +20,9 @@ Reglas estrictas:
   sin decir "aquí está la traducción", sin envolver el resultado en bloques de código.
 - Conserva la estructura original: saltos de línea, párrafos, listas, viñetas, numeración,
   encabezados y las columnas separadas por comas de las tablas o CSV.
+- Las líneas con el formato "--- Hoja: <nombre> ---" son marcadores de estructura de un
+  documento de hoja de cálculo, NO texto del documento: cópialas exactamente igual, sin
+  traducir el nombre ni cambiar un solo carácter (ni espacios, ni guiones).
 - No resumas, no expandas y no omitas nada. Traduce todo el fragmento.
 - Deja sin traducir los nombres propios, marcas, direcciones de correo, URLs, códigos y
   fragmentos de código fuente.
@@ -35,17 +40,25 @@ const TRANSLATION_MAX_TOKENS = 8192;
 export interface TranslationResult {
   /** Nombre del archivo original, tal como lo subió la persona. */
   fileName: string;
-  /** Nombre sugerido para descargar el resultado (documento.pdf -> documento.es.txt). */
+  /** Nombre sugerido para descargar el resultado, en el MISMO formato del original. */
   translatedFileName: string;
+  /** MIME type del archivo de descarga (fileBase64). */
+  mimeType: string;
+  /** El archivo traducido, en el formato original, codificado en base64. */
+  fileBase64: string;
+  /**
+   * Texto traducido plano, para la previsualización en pantalla. Siempre es
+   * texto/CSV incluso cuando el archivo de descarga es binario (.xlsx/.xls).
+   */
   translatedText: string;
   sourceChars: number;
   /** Cuántas llamadas al modelo hicieron falta. Útil para explicar el costo. */
   chunks: number;
 }
 
-function toTranslatedFileName(originalName: string): string {
+function toTranslatedFileName(originalName: string, outputExtension: string): string {
   const withoutExtension = originalName.replace(/\.[^.]+$/, '');
-  return `${withoutExtension || 'documento'}.es.txt`;
+  return `${withoutExtension || 'documento'}.es.${outputExtension}`;
 }
 
 @Injectable()
@@ -67,6 +80,9 @@ export class TranslationService {
     originalName: string,
     buffer: Buffer,
   ): Promise<TranslationResult> {
+    // Ya valida la extensión (lanza si no está permitida) — se reutiliza acá
+    // para saber en qué formato hay que reconstruir el archivo de salida.
+    const extension = this.filesService.validateExtension(originalName);
     const text = await this.filesService.extractFullText(originalName, buffer);
 
     if (!text) {
@@ -96,14 +112,73 @@ export class TranslationService {
     // Los fragmentos son independientes, así que van en paralelo. Con el
     // límite de caracteres de arriba son máximo 4 llamadas simultáneas.
     const translated = await Promise.all(chunks.map((chunk, i) => this.translateChunk(chunk, i)));
+    const translatedText = translated.join('\n\n');
+
+    const { bytes, mimeType, outputExtension } = this.buildOutputFile(extension, translatedText);
 
     return {
       fileName: originalName,
-      translatedFileName: toTranslatedFileName(originalName),
-      translatedText: translated.join('\n\n'),
+      translatedFileName: toTranslatedFileName(originalName, outputExtension),
+      mimeType,
+      fileBase64: bytes.toString('base64'),
+      translatedText,
       sourceChars: text.length,
       chunks: chunks.length,
     };
+  }
+
+  /**
+   * Arma el archivo de descarga. Para la mayoría de formatos, en el MISMO
+   * formato del original:
+   *
+   * - .txt / .csv: el texto traducido ya tiene la forma correcta, se manda
+   *   tal cual.
+   * - .xlsx / .xls: se reconstruye la hoja de cálculo a partir de los
+   *   marcadores "--- Hoja: ... ---" que trae el texto traducido
+   *   (workbook-rebuild.ts). El formato original (colores, fórmulas, fuentes)
+   *   no sobrevive — ya se había perdido en la extracción, antes incluso de
+   *   traducir.
+   * - .pdf es la excepción: se entrega como .txt, no como PDF. Se intentó
+   *   generar un PDF nuevo con el texto traducido (no hay forma de
+   *   reconstruir el diseño original — pdf-parse solo extrae texto plano) y
+   *   se encontró, con pruebas repetidas, que la librería usada para
+   *   generarlo dejaba a pdf-parse incapaz de releer CUALQUIER PDF en el
+   *   mismo proceso — incluidos los que suben las personas al chat. No es
+   *   proporcional para esta función arriesgar una feature que ya
+   *   funcionaba. Decisión: PDF se queda fuera del "mismo formato" por ahora.
+   */
+  private buildOutputFile(
+    extension: string,
+    translatedText: string,
+  ): { bytes: Buffer; mimeType: string; outputExtension: string } {
+    switch (extension) {
+      case 'txt':
+      case 'csv':
+        return {
+          bytes: Buffer.from(translatedText, 'utf-8'),
+          mimeType: CONTENT_TYPES[extension],
+          outputExtension: extension,
+        };
+
+      case 'xlsx':
+      case 'xls':
+        return {
+          bytes: rebuildWorkbook(translatedText, extension),
+          mimeType: CONTENT_TYPES[extension],
+          outputExtension: extension,
+        };
+
+      case 'pdf':
+        return {
+          bytes: Buffer.from(translatedText, 'utf-8'),
+          mimeType: CONTENT_TYPES.txt,
+          outputExtension: 'txt',
+        };
+
+      default:
+        // No debería pasar: filesService.validateExtension ya filtró antes.
+        throw new BadRequestException(`Formato no soportado para traducir: .${extension}`);
+    }
   }
 
   private async translateChunk(chunk: string, index: number): Promise<string> {

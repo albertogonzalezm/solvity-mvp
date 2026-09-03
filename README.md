@@ -273,9 +273,13 @@ relevantes. Fuera de alcance para este MVP.
 
 ## Traducción de documentos (nuevo)
 
-Pestaña aparte del chat (**🌐 Traducir documento**): se sube un documento en
-otro idioma y el backend devuelve la traducción al español, que el navegador
-descarga como `.txt`.
+Pestaña aparte del chat (**🌐 Traducir**): se sube un documento en otro idioma
+y el backend devuelve la traducción al español. Para `.txt`, `.csv`, `.xlsx`
+y `.xls`, la descarga sale en el **mismo formato** del original (una hoja de
+cálculo se traduce y sigue siendo una hoja de cálculo, con sus hojas, filas y
+columnas — aunque colores, fórmulas y estilos no se conservan, porque ya se
+pierden en la extracción, antes incluso de traducir). Los `.pdf` son la
+excepción: se devuelven como `.txt`, no como PDF (ver más abajo por qué).
 
 Reutiliza la misma extracción de texto que la carga de documentos
 (`files/text-extraction.ts`), así que acepta las mismas extensiones:
@@ -294,17 +298,40 @@ Reutiliza la misma extracción de texto que la carga de documentos
 4. Los fragmentos se traducen **en paralelo** con `AiService.complete()`,
    usando un system prompt de traductor (`TRANSLATION_SYSTEM_PROMPT` en
    `translation/translation.service.ts`) distinto al del agente conversacional.
-5. Las traducciones se vuelven a unir en orden y se devuelven como texto.
+5. Las traducciones se vuelven a unir en orden. Para `.xlsx`/`.xls`,
+   `translation/workbook-rebuild.ts` reconstruye la hoja de cálculo separando
+   el texto traducido por los marcadores `--- Hoja: <nombre> ---` que ya trae
+   desde la extracción, y usa `XLSX.read(csv, { type: 'string' })` para
+   convertir cada bloque de vuelta a una hoja real — el mismo parser que usa
+   la librería para escribir, así que celdas con comas o comillas dentro
+   sobreviven el ciclo completo. Para el resto de formatos, el texto se manda
+   tal cual.
 
 El archivo original **no** se sube a Spaces y la traducción **no** se guarda:
-el `.txt` se arma en el navegador con un `Blob`. Traducir el mismo documento
-dos veces cuesta dos veces.
+el archivo de descarga se arma en el navegador a partir de `fileBase64`.
+Traducir el mismo documento dos veces cuesta dos veces.
+
+### Por qué los PDF se devuelven como .txt, no como PDF
+
+No es una limitación de tiempo: se intentó generar un PDF nuevo con el texto
+traducido (usando `pdfkit`) y se encontró, con pruebas repetidas y
+reproducibles, que **generar un PDF en el mismo proceso donde vive
+`pdf-parse` lo deja incapaz de volver a leer cualquier PDF después** —
+incluidos los que las personas suben al chat. La causa es una fragilidad del
+`pdf.js` de 2016 que trae `pdf-parse`, disparada por cualquier uso de `zlib`
+en el proceso (se confirmó que ni siquiera hace falta una librería de PDF: un
+`zlib.deflateSync()` suelto ya lo dispara). Ni cambiar de librería (`pdf-lib`)
+ni aislar la generación en un `worker_thread` lo evita. Solo un `child_process`
+de verdad lo hace, y únicamente si el resultado se pasa por un archivo
+temporal — devolverlo por stdout (un pipe) reintroduce el mismo fallo en el
+proceso padre. Dado lo profundo y frágil del problema, se decidió no arriesgar
+una función que ya funcionaba (la subida de PDF al chat) por esta.
 
 ### Nuevo endpoint
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/translate` | `multipart/form-data` con campo `file` → `{ fileName, translatedFileName, translatedText, sourceChars, chunks }` |
+| POST | `/api/translate` | `multipart/form-data` con campo `file` → `{ fileName, translatedFileName, mimeType, fileBase64, translatedText, sourceChars, chunks }` |
 
 ### Variable de entorno opcional
 

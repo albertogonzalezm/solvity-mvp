@@ -7,6 +7,11 @@ import {
 
 const ACCEPTED_EXTENSIONS = '.txt,.csv,.xlsx,.xls,.pdf';
 
+function getExtension(fileName: string): string {
+  const parts = fileName.split('.');
+  return parts.length > 1 ? parts.pop()!.toLowerCase() : '';
+}
+
 interface Props {
   token: string;
 }
@@ -46,8 +51,9 @@ export default function TranslateView({ token }: Props) {
     <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--pad-page)' }}>
       <h2 style={{ ...titleStyle, margin: '0 0 6px' }}>Traducir un documento al español</h2>
       <p style={{ ...mutedStyle, margin: '0 0 20px', maxWidth: 520 }}>
-        Sube un documento en otro idioma y te devuelvo un <code>.txt</code> con la traducción.
-        Acepta .txt, .csv, .xlsx, .xls y .pdf (no imágenes ni PDFs escaneados).
+        Sube un documento en otro idioma y te devuelvo la traducción. Para .txt, .csv, .xlsx y
+        .xls, en el <strong>mismo formato</strong> del original; los PDF se devuelven como .txt
+        (no imágenes ni PDFs escaneados).
       </p>
 
       <div
@@ -156,7 +162,7 @@ export default function TranslateView({ token }: Props) {
                 cursor: 'pointer',
               }}
             >
-              ⬇ Descargar .txt
+              ⬇ Descargar
             </button>
           </div>
 
@@ -164,6 +170,14 @@ export default function TranslateView({ token }: Props) {
             {result.sourceChars.toLocaleString('es-CO')} caracteres traducidos en{' '}
             {result.chunks} {result.chunks === 1 ? 'fragmento' : 'fragmentos'}.
           </p>
+
+          {getExtension(result.translatedFileName) === 'xlsx' ||
+          getExtension(result.translatedFileName) === 'xls' ? (
+            <p style={{ ...mutedStyle, margin: '0 0 10px' }}>
+              Se conservan las hojas, filas y columnas; los colores, fórmulas y estilos del
+              archivo original no se conservan.
+            </p>
+          ) : null}
 
           <textarea
             readOnly
