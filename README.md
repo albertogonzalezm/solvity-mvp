@@ -455,6 +455,35 @@ nombres de archivo cortan con `overflow-wrap` en vez de desbordar, y el
 textarea del chat lleva `minWidth: 0` para poder encogerse sin empujar el
 botón de enviar.
 
+## Despliegue en producción (nuevo)
+
+Arquitectura elegida: **un solo Droplet de DigitalOcean, sin Docker**, con Postgres
+y Redis en la misma máquina, Nginx como reverse proxy y HTTPS con Let's Encrypt.
+Los archivos ya están en el repo, listos para ejecutarse contra un servidor real:
+
+```
+infra/
+├── setup-servidor.sh          # prepara un Ubuntu 24.04 nuevo (una sola vez)
+├── deploy.sh                  # compila, publica el frontend, reinicia el backend
+├── backup-db.sh                # pg_dump nocturno de Postgres, conserva 7 días
+├── nginx/solvity.conf          # reverse proxy: /api al backend, estáticos, límites
+└── systemd/solvity-backend.service
+```
+
+**Guía completa paso a paso, con costos y solución de problemas:**
+[`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+
+Dos cambios de código que la arquitectura de un solo dominio exige, y que ya están
+hechos:
+
+- `frontend/.env.production` fija `VITE_API_URL=/api` (ruta relativa). Vite hornea
+  `import.meta.env` en tiempo de compilación, así que un dominio fijo quedaría
+  incrustado en el JavaScript sin forma de cambiarlo después; con una ruta relativa
+  el mismo build sirve para cualquier dominio.
+- `backend/src/main.ts` activa `trust proxy` en Express cuando existe la variable
+  `TRUST_PROXY_HOPS` (solo en producción, detrás de Nginx). Sin esto, el rate
+  limiting por IP del login vería a todos los usuarios con la IP de Nginx.
+
 ## Qué incluye este MVP
 
 - Chat de una sola conversación (sin login, sin persistencia en base de datos todavía).

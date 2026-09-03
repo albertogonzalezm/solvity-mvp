@@ -83,8 +83,17 @@ solvity-mvp/
     │   │   ├── api.ts           # chat + CRUD de conversaciones
     │   │   ├── filesApi.ts      # upload de documentos
     │   │   └── translationApi.ts # traducción + descarga del .txt (Blob)
-    │   └── index.css            # design tokens (paleta navy + ámbar + menta)
-    └── package.json
+    │   ├── index.css           # design tokens + variables de layout responsivo
+    │   └── .env.production      # VITE_API_URL=/api (ruta relativa, para producción)
+    ├── package.json
+│
+├── infra/                     # despliegue (Droplet sin Docker)
+│   ├── setup-servidor.sh      # prepara un Ubuntu nuevo: Node, Postgres, Redis, Nginx, swap, firewall
+│   ├── deploy.sh              # compila, publica el frontend y reinicia el backend
+│   ├── backup-db.sh           # pg_dump nocturno, conserva 7 días
+│   ├── nginx/solvity.conf     # reverse proxy + estáticos + límites de tamaño y timeouts
+│   └── systemd/solvity-backend.service
+└── docs/DESPLIEGUE.md         # runbook paso a paso del despliegue
 ```
 
 ## Qué ya está construido (funcional de punta a punta)
@@ -96,20 +105,13 @@ solvity-mvp/
 5. **Traducción de documentos** — pestaña **🌐 Traducir** (`ViewTabs.tsx`) separada del chat. `POST /api/translate` extrae todo el texto del documento (mismas extensiones que la carga), lo parte en fragmentos de ~8000 caracteres cortando por párrafos (`translation/chunking.ts`), traduce los fragmentos en paralelo con `AiService.complete()` usando `TRANSLATION_SYSTEM_PROMPT`, y devuelve el texto unido. El `.txt` se arma en el navegador con un `Blob` (no se guarda nada en Spaces). Límite: `MAX_TRANSLATION_CHARS` (30.000 por defecto); si se pasa, se rechaza con un error explícito en vez de traducir a medias.
 6. **Rate limiting + cupo diario de IA** — dos mecanismos separados. (a) `@nestjs/throttler` limita requests por minuto contando **por usuario** (no por IP, porque detrás de un proxy todos comparten IP); los límites están en los `@Throttle` de cada controlador (chat 20/min, traducción 5/min, upload 10/min, login 10/min, registro 5/hora) y el general de 60/min en `app.module.ts`. (b) `quota/quota.service.ts` lleva en Redis un cupo diario de llamadas al modelo por usuario (`DAILY_AI_CALL_LIMIT`, 100 por defecto; `0` lo desactiva), porque el throttler frena ráfagas pero no pone techo al gasto. El chat consume 1; la traducción consume 1 por fragmento, cobrados todos juntos antes de gastar nada.
 7. **Diseño responsivo** — resuelto con **variables CSS** en `index.css` (`--pad-page`, `--pad-panel-x/y`, `--gap-row`, `--font-input`, `--bubble-max-width`, `--tab-max-width`) que una media query redefine por debajo de 640px. Los estilos inline no admiten media queries pero sí pueden leer `var(--algo)`, así que no hubo que reescribir los componentes a clases. Solo dos cosas son clases porque no se pueden expresar con variables: `.app-shell`/`.screen-shell` (`100dvh` con respaldo a `100vh`) y `.hide-on-mobile` (oculta el correo en el header).
+8. **Infraestructura de despliegue (archivos listos, sin ejecutar)** — decisión: **un solo Droplet, sin Docker**, con Postgres y Redis en la misma máquina (las versiones administradas de DO cuestan ~15 USD/mes cada una). Nginx sirve el frontend estático y enruta `/api` al backend por 127.0.0.1; el backend corre bajo systemd como usuario `solvity` sin privilegios. Todo en `infra/`, con el runbook en `docs/DESPLIEGUE.md`.
 
 ## Qué falta (pendiente, en orden sugerido)
 
 1. **Audio (fuera de alcance por ahora)** — decisión ya tomada con el usuario: transcribir audio requeriría un servicio de speech-to-text aparte (ej. Whisper de OpenAI), que implica otra API key y otro costo. Se pospuso a una fase futura.
-2. **Infraestructura en DigitalOcean (despliegue real)** — nada de esto existe todavía en el repo:
-   - Dockerfiles de producción para backend y frontend
-   - `docker-compose.prod.yml` o equivalente (el `docker-compose.yml` actual solo levanta Postgres y Redis para desarrollo; no incluye la app)
-   - Nginx como reverse proxy
-   - 1 Droplet básico
-   - PostgreSQL y Redis **administrados** de DigitalOcean (hoy son instalaciones locales del usuario)
-   - Dominio + HTTPS
-   - Variables de entorno de producción
-   - Trampas ya identificadas para ese momento: falta configurar `ssl` en TypeORM (el Postgres administrado de DO lo exige), `VITE_API_URL` se congela en tiempo de build de Vite (no se puede cambiar con una variable del contenedor), y hay que activar `trust proxy` en Express para que el rate limiting por IP del login no se vuelva global.
-Fuera de la lista: la **infraestructura es lo único que queda** del alcance del MVP.
+2. **Ejecutar el despliegue** — los archivos ya están en el repo (`infra/`, `docs/DESPLIEGUE.md`); falta correrlo contra un servidor real. Requiere acciones que solo puede hacer el usuario: crear el Droplet, apuntar el dominio y pedir el certificado con certbot.
+3. **Probar en vivo** — traducción, rate limiting, cupo diario y responsivo están verificados solo por compilación; nunca se han ejecutado.
 
 ## Variables de entorno necesarias (backend/.env)
 
@@ -136,6 +138,7 @@ MAX_TRANSLATION_CHARS=30000   # opcional, tiene default en el código
 DAILY_AI_CALL_LIMIT=100       # opcional; cupo diario de llamadas al modelo por usuario (0 = sin límite)
 PORT=3000
 FRONTEND_ORIGIN=http://localhost:5173
+TRUST_PROXY_HOPS=1            # solo en producción, detrás de Nginx
 ```
 
 `frontend/.env` solo necesita `VITE_API_URL=http://localhost:3000/api`.
@@ -152,6 +155,9 @@ FRONTEND_ORIGIN=http://localhost:5173
 
 - **Migraciones en vez de `synchronize`** (ya cambiado). El esquema vive en `src/migrations/`; `synchronize: false` y `migrationsRun: true`, así que las migraciones pendientes se aplican al arrancar el backend. La migración base usa `IF NOT EXISTS` a propósito, para poder adoptar migraciones sin borrar la base local que había creado `synchronize`. Con más de una instancia de la app habría que sacar `migrationsRun` a un paso aparte del despliegue (dos procesos arrancando a la vez migrarían en paralelo).
 - Los nombres de constraint en las migraciones (`PK_a3ffb1c0...`) son un sha1 que calcula TypeORM a partir de la tabla y las columnas: hay que respetarlos o `migration:generate` genera migraciones espurias para recrearlos.
+- **Un solo dominio en producción.** El frontend y la API se sirven desde el mismo origen (Nginx enruta `/api` al backend). Eso elimina el CORS y, sobre todo, la trampa de Vite: `import.meta.env` se reemplaza en tiempo de COMPILACIÓN, así que un dominio fijo quedaría incrustado en el JavaScript y ninguna variable del servidor podría cambiarlo. Por eso `frontend/.env.production` usa la ruta relativa `VITE_API_URL=/api`.
+- **Dos límites de Nginx que hay que mantener sincronizados con el backend**: `client_max_body_size` (12M) debe superar a `MAX_UPLOAD_SIZE_MB` (8), o los archivos mueren con un 413 antes de llegar al backend; y `proxy_read_timeout` (300s) debe superar lo que tarda una traducción larga, o Nginx corta con un 504 mientras el backend sigue gastando tokens.
+- **`TRUST_PROXY_HOPS=1` es obligatorio en producción.** Sin eso, Express ve todas las requests con la IP de Nginx y el rate limiting por IP del login pasa a ser global: un solo usuario podría bloquear el login de todos.
 - **Sin pruebas automatizadas, por decisión del usuario** (2026-09-03). No hay ni un `.spec.ts` y no se van a agregar en esta etapa; la verificación es compilación (`pnpm run build`) más prueba manual. No volver a proponerlas salvo que el usuario las pida.
 - El texto extraído de documentos se **reinyecta completo en cada turno** de la conversación (queda guardado como parte del mensaje en el historial de Redis). Esto es aceptable para MVP pero encarece el costo de tokens si la conversación sigue después de adjuntar un documento grande. Mejora futura: RAG con base de datos vectorial en vez de "pegar" el documento completo.
 - El borrado automático de archivos en Spaces a las 48h **no es código**, es una regla de "Lifecycle" configurada en el panel de DigitalOcean (prefijo `uploads/`, expira a los 2 días).

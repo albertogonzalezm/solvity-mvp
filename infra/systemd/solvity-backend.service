@@ -1,0 +1,64 @@
+# Servicio del backend de SOLVITY.
+#
+# Instalación:
+#   sudo cp infra/systemd/solvity-backend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now solvity-backend
+#
+# Ver qué está pasando:
+#   sudo systemctl status solvity-backend
+#   sudo journalctl -u solvity-backend -f
+
+[Unit]
+Description=SOLVITY backend (NestJS)
+Documentation=https://github.com/albertogonzalezm/solvity-mvp
+# Arranca después de la red y de las bases de datos. Sin esto, tras reiniciar
+# el Droplet el backend podría arrancar antes que Postgres y morir intentando
+# aplicar las migraciones.
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=solvity
+Group=solvity
+WorkingDirectory=/home/solvity/solvity-mvp/backend
+
+# Las variables van en un archivo aparte, fuera del repositorio, para que
+# nunca puedan acabar en un commit. Debe ser 600 y de propiedad de solvity:
+#   sudo install -o solvity -g solvity -m 600 /dev/null /etc/solvity/backend.env
+EnvironmentFile=/etc/solvity/backend.env
+
+# `node dist/main` directo, sin pnpm ni nest de por medio: un proceso menos
+# entre systemd y la app, así las señales de parada y los códigos de salida
+# llegan sin intermediarios.
+ExecStart=/usr/bin/node dist/main.js
+
+Restart=always
+RestartSec=5
+# Si falla 5 veces en 60s, systemd se rinde en vez de reintentar en bucle.
+# Sin esto, un error de configuración genera reintentos infinitos que llenan
+# el disco de logs.
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+# Los logs van al journal del sistema (journalctl), no a archivos sueltos.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=solvity-backend
+
+# ─── Endurecimiento ──────────────────────────────────────────────────────────
+# Si alguien lograra ejecutar código a través de la app, esto limita el daño.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# Única ruta del sistema donde el servicio puede escribir: la carpeta del
+# proyecto (npm/pnpm y los archivos temporales de subida la necesitan).
+ReadWritePaths=/home/solvity/solvity-mvp
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
