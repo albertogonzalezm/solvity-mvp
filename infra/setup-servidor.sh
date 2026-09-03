@@ -112,6 +112,12 @@ echo "    abiertos: SSH, HTTP, HTTPS. El backend (3000) queda solo interno."
 echo "==> 9/9 Creando directorios"
 mkdir -p /etc/solvity /var/www/solvity /home/$USUARIO/backups
 chown "$USUARIO:$USUARIO" /var/www/solvity /home/$USUARIO/backups
+# Dueño root, grupo $USUARIO: root escribe el archivo de secretos (paso 5 del
+# runbook) y el servicio de systemd (que corre como $USUARIO) puede ENTRAR a
+# la carpeta para leerlo. Con root:root a secas, aunque el archivo quedara
+# 600 solvity:solvity, el propio directorio le habría negado el paso — ni
+# systemd habría podido abrirlo. Verificado con un despliegue real.
+chown "root:$USUARIO" /etc/solvity
 chmod 750 /etc/solvity
 
 echo ""
