@@ -57,7 +57,7 @@ export default function ChatInput({ onSend, disabled, token }: Props) {
       }}
     >
       {uploadError && (
-        <div style={{ fontSize: 12.5, color: '#f27a7a', marginBottom: 8 }}>{uploadError}</div>
+        <div style={{ fontSize: 12.5, color: 'var(--color-error)', marginBottom: 8 }}>{uploadError}</div>
       )}
 
       {attachment && (

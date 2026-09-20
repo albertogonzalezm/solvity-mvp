@@ -8,6 +8,8 @@ export interface TranslationResult {
   mimeType: string;
   /** El archivo traducido, en el formato original, codificado en base64. */
   fileBase64: string;
+  /** El texto traducido, para la vista previa. */
+  translatedText: string;
   sourceChars: number;
   chunks: number;
 }

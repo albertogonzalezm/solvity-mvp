@@ -4,6 +4,7 @@ import {
   translateFile,
   TranslationResult,
 } from '../services/translationApi';
+import SplitLayout from './SplitLayout';
 
 const ACCEPTED_EXTENSIONS = '.txt,.csv,.xlsx,.xls,.pdf';
 
@@ -48,7 +49,11 @@ export default function TranslateView({ token }: Props) {
   };
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--pad-page)' }}>
+    <SplitLayout
+      preview={result?.translatedText ?? null}
+      previewName={result?.translatedFileName}
+      isBusy={isTranslating}
+    >
       <h2 style={{ ...titleStyle, margin: '0 0 6px' }}>Traducir un documento al español</h2>
       <p style={{ ...mutedStyle, margin: '0 0 20px', maxWidth: 520 }}>
         Sube un documento en otro idioma y te devuelvo la traducción. Para .txt, .csv, .xlsx y
@@ -123,7 +128,7 @@ export default function TranslateView({ token }: Props) {
       )}
 
       {error && (
-        <p style={{ marginTop: 12, fontSize: 13, color: '#f27a7a', maxWidth: 640 }}>{error}</p>
+        <p style={{ marginTop: 12, fontSize: 13, color: 'var(--color-error)', maxWidth: 640 }}>{error}</p>
       )}
 
       {result && (
@@ -153,7 +158,7 @@ export default function TranslateView({ token }: Props) {
               onClick={() => downloadTranslation(result)}
               style={{
                 background: 'var(--color-agent)',
-                color: '#0c1f1a',
+                color: '#ffffff',
                 border: 'none',
                 borderRadius: 'var(--radius-md)',
                 padding: '9px 16px',
@@ -180,7 +185,7 @@ export default function TranslateView({ token }: Props) {
           ) : null}
         </section>
       )}
-    </div>
+    </SplitLayout>
   );
 }
 

@@ -6,6 +6,8 @@ import ChatWindow from './components/ChatWindow';
 import ChatInput from './components/ChatInput';
 import TranslateView from './components/TranslateView';
 import TranscribeView from './components/TranscribeView';
+import LiveView from './components/LiveView';
+import PlansView from './components/PlansView';
 import { ChatMessage, ConversationSummary } from './types';
 import { UploadResult } from './services/filesApi';
 import {
@@ -25,6 +27,11 @@ function makeId() {
 export default function App() {
   const { token, isLoading } = useAuth();
   const [view, setView] = useState<View>('chat');
+  // Sin sesión se ven los planes; 'login'/'register' abre el formulario.
+  const [liveActive, setLiveActive] = useState(false);
+  // La vista en vivo se monta al visitarla y ya no se desmonta: cambiar de sección no debe cortar la escucha.
+  const [liveMounted, setLiveMounted] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -70,7 +77,22 @@ export default function App() {
   }
 
   if (!token) {
-    return <AuthScreen />;
+    if (authMode) {
+      return <AuthScreen initialMode={authMode} onBack={() => setAuthMode(null)} />;
+    }
+    return (
+      <div
+        className="app-shell"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          background: 'var(--color-bg)',
+        }}
+      >
+        <Header onLogin={() => setAuthMode('login')} />
+        <PlansView isLoggedIn={false} onStartB2C={() => setAuthMode('register')} />
+      </div>
+    );
   }
 
   const handleSend = async (text: string, attachment?: UploadResult) => {
@@ -101,7 +123,9 @@ export default function App() {
         prev.map((m) => (m.id === pendingId ? { ...m, content: reply, pending: false } : m)),
       );
       // Refresca el título/orden en la barra de pestañas (autotítulo del backend)
-      listConversations(token).then(setConversations).catch(() => {});
+      listConversations(token)
+        .then(setConversations)
+        .catch(() => {});
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error desconocido';
       setMessages((prev) =>
@@ -145,46 +169,76 @@ export default function App() {
       style={{
         display: 'flex',
         flexDirection: 'column',
-        maxWidth: 720,
-        margin: '0 auto',
         background: 'var(--color-bg)',
       }}
     >
       <Header />
-      <ViewTabs view={view} onChange={setView} />
-      {view === 'chat' ? (
-        <>
-          <ConversationTabs
-            conversations={conversations}
-            activeId={activeId}
-            onSelect={setActiveId}
-            onCreate={handleCreate}
-            onDelete={handleDelete}
-            isBusy={isBootstrapping}
-          />
-          {errorBanner && (
+      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <ViewTabs
+          view={view}
+          onChange={(v) => {
+            if (v === 'live') setLiveMounted(true);
+            setView(v);
+          }}
+          busyViews={liveActive ? ['live'] : []}
+        />
+        <main
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {liveMounted && (
             <div
               style={{
-                padding: '8px var(--pad-panel-x)',
-                fontSize: 12.5,
-                color: '#f27a7a',
+                display: view === 'live' ? 'flex' : 'none',
+                flex: 1,
+                minHeight: 0,
+                flexDirection: 'column',
               }}
             >
-              {errorBanner}
+              <LiveView token={token} onActiveChange={setLiveActive} />
             </div>
           )}
-          {isBootstrapping ? (
-            <div style={{ ...centeredStyle, flex: 1 }}>Cargando conversaciones…</div>
+          {view === 'live' ? null : view === 'chat' ? (
+            <>
+              <ConversationTabs
+                conversations={conversations}
+                activeId={activeId}
+                onSelect={setActiveId}
+                onCreate={handleCreate}
+                onDelete={handleDelete}
+                isBusy={isBootstrapping}
+              />
+              {errorBanner && (
+                <div
+                  style={{
+                    padding: '8px var(--pad-panel-x)',
+                    fontSize: 12.5,
+                    color: 'var(--color-error)',
+                  }}
+                >
+                  {errorBanner}
+                </div>
+              )}
+              {isBootstrapping ? (
+                <div style={{ ...centeredStyle, flex: 1 }}>Cargando conversaciones…</div>
+              ) : (
+                <ChatWindow messages={messages} />
+              )}
+              <ChatInput onSend={handleSend} disabled={isSending || !activeId} token={token} />
+            </>
+          ) : view === 'plans' ? (
+            <PlansView isLoggedIn onStartB2C={() => setView('chat')} />
+          ) : view === 'translate' ? (
+            <TranslateView token={token} />
           ) : (
-            <ChatWindow messages={messages} />
+            <TranscribeView token={token} />
           )}
-          <ChatInput onSend={handleSend} disabled={isSending || !activeId} token={token} />
-        </>
-      ) : view === 'translate' ? (
-        <TranslateView token={token} />
-      ) : (
-        <TranscribeView token={token} />
-      )}
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,9 +1,15 @@
 import { CSSProperties, FormEvent, useState } from 'react';
 import { useAuth } from './AuthContext';
 
-export default function AuthScreen() {
+export default function AuthScreen({
+  initialMode = 'login',
+  onBack,
+}: {
+  initialMode?: 'login' | 'register';
+  onBack?: () => void;
+}) {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -87,7 +93,7 @@ export default function AuthScreen() {
           style={inputStyle}
         />
 
-        {error && <div style={{ color: '#f27a7a', fontSize: 13 }}>{error}</div>}
+        {error && <div style={{ color: 'var(--color-error)', fontSize: 13 }}>{error}</div>}
 
         <button
           type="submit"
@@ -122,6 +128,22 @@ export default function AuthScreen() {
         >
           {mode === 'login' ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Ingresa'}
         </button>
+
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--color-text-muted)',
+              fontSize: 13,
+              cursor: 'pointer',
+            }}
+          >
+            ← Ver planes
+          </button>
+        )}
       </form>
     </div>
   );

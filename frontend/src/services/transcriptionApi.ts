@@ -26,3 +26,26 @@ export async function transcribeFile(file: File, token: string): Promise<Transla
 
   return res.json() as Promise<TranslationResult>;
 }
+
+export interface LiveSession {
+  /** Token efímero para conectarse directo a OpenAI por WebRTC. */
+  clientSecret: string;
+  /** Duración máxima recomendada de la sesión; el cliente la corta al cumplirse. */
+  maxMinutes: number;
+}
+
+/** Pide al backend un token para traducir en vivo (cobra cupo y protege la API key). */
+export async function createLiveSession(token: string): Promise<LiveSession> {
+  const res = await fetch(`${API_URL}/transcribe/live/session`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}) as { message?: string | string[] });
+    const message = Array.isArray(body?.message) ? body.message.join(' ') : body?.message;
+    throw new Error(message || `No se pudo iniciar la traducción en vivo (HTTP ${res.status})`);
+  }
+
+  return res.json() as Promise<LiveSession>;
+}

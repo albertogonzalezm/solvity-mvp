@@ -4,6 +4,7 @@ import {
   transcribeFile,
   TranslationResult,
 } from '../services/transcriptionApi';
+import SplitLayout from './SplitLayout';
 
 // Formatos que acepta la API de transcripción directamente. OJO: sin .mov
 // (el formato por defecto de video en iPhone) — convertirlo a .mp4 antes de
@@ -46,7 +47,11 @@ export default function TranscribeView({ token }: Props) {
   };
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--pad-page)' }}>
+    <SplitLayout
+      preview={result?.translatedText ?? null}
+      previewName={result?.translatedFileName}
+      isBusy={isTranscribing}
+    >
       <h2 style={{ ...titleStyle, margin: '0 0 6px' }}>Transcribir y traducir un video</h2>
       <p style={{ ...mutedStyle, margin: '0 0 8px', maxWidth: 520 }}>
         Sube un video o audio y te devuelvo un <code>.txt</code> con lo que se dice, transcrito y
@@ -124,7 +129,7 @@ export default function TranscribeView({ token }: Props) {
       )}
 
       {error && (
-        <p style={{ marginTop: 12, fontSize: 13, color: '#f27a7a', maxWidth: 640 }}>{error}</p>
+        <p style={{ marginTop: 12, fontSize: 13, color: 'var(--color-error)', maxWidth: 640 }}>{error}</p>
       )}
 
       {result && (
@@ -154,7 +159,7 @@ export default function TranscribeView({ token }: Props) {
               onClick={() => downloadTranslation(result)}
               style={{
                 background: 'var(--color-agent)',
-                color: '#0c1f1a',
+                color: '#ffffff',
                 border: 'none',
                 borderRadius: 'var(--radius-md)',
                 padding: '9px 16px',
@@ -173,7 +178,7 @@ export default function TranscribeView({ token }: Props) {
           </p>
         </section>
       )}
-    </div>
+    </SplitLayout>
   );
 }
 

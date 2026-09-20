@@ -18,6 +18,14 @@ import { TranscriptionService } from './transcription.service';
 export class TranscriptionController {
   constructor(private readonly transcriptionService: TranscriptionService) {}
 
+  // POST /api/transcribe/live/session — token efímero para traducir en vivo
+  // desde el navegador (WebRTC directo a OpenAI, ver createLiveSession).
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @Post('live/session')
+  createLiveSession(@Req() req: { user: PublicUser }) {
+    return this.transcriptionService.createLiveSession(req.user.id);
+  }
+
   // POST /api/transcribe (multipart/form-data, campo 'file')
   // Transcribe un video/audio con Whisper (OpenAI) y traduce la
   // transcripción al español reutilizando el pipeline de traducción de

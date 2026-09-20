@@ -1,14 +1,18 @@
 :root {
-  /* Paleta: navy profundo + ámbar cálido (el "colega") + menta (la IA) */
-  --color-bg: #12131c;
-  --color-bg-panel: #191b28;
-  --color-bg-elevated: #21243a;
-  --color-border: #2f3350;
-  --color-text: #f2f0ea;
-  --color-text-muted: #9a9dbd;
-  --color-accent: #e8a33d; /* ámbar: calidez, "colega" */
+  /* Paleta clara: fondo cálido casi blanco + ámbar (el "colega") + verde
+     azulado (la IA). El verde es más oscuro que el menta del tema anterior
+     para que se lea como texto sobre fondo claro. */
+  --color-bg: #faf8f4;
+  --color-bg-panel: #ffffff;
+  --color-bg-elevated: #f1eee7;
+  --color-border: #ddd8cc;
+  --color-text: #22232e;
+  --color-text-muted: #666a85;
+  --color-accent: #e8a33d; /* ámbar: calidez, "colega" (fondos de botones) */
   --color-accent-strong: #f5b85a;
-  --color-agent: #6fe3c4; /* menta: la parte IA/tecnológica */
+  --color-accent-text: #9a5f00; /* ámbar oscuro, para usarlo como texto */
+  --color-agent: #0b8a72; /* verde azulado: la parte IA/tecnológica */
+  --color-error: #c23b3b;
 
   --font-display: 'Space Grotesk', 'Segoe UI', sans-serif;
   --font-body: 'Inter', 'Segoe UI', sans-serif;
@@ -27,6 +31,16 @@
   --font-input: 14.5px;
   --bubble-max-width: 72%;
   --tab-max-width: 180px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --pad-page: 32px;
+    --pad-panel-x: 32px;
+    --pad-panel-y: 16px;
+    --bubble-max-width: 60%;
+    --tab-max-width: 220px;
+  }
 }
 
 @media (max-width: 639px) {
@@ -54,7 +68,7 @@ body,
 }
 
 body {
-  background: radial-gradient(ellipse at top, #191c2c 0%, var(--color-bg) 55%);
+  background: radial-gradient(ellipse at top, #ffffff 0%, var(--color-bg) 60%);
   color: var(--color-text);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;

@@ -29,7 +29,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           style={{
             background: isUser ? 'var(--color-accent)' : 'var(--color-bg-elevated)',
             color: isUser ? '#1a1200' : 'var(--color-text)',
-            border: message.error ? '1px solid #e05a5a' : '1px solid transparent',
+            border: message.error ? '1px solid var(--color-error)' : '1px solid transparent',
             borderRadius: isUser
               ? 'var(--radius-lg) var(--radius-lg) 4px var(--radius-lg)'
               : 'var(--radius-lg) var(--radius-lg) var(--radius-lg) 4px',

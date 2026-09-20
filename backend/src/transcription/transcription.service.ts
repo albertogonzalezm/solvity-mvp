@@ -31,6 +31,8 @@ export class TranscriptionService {
   private readonly logger = new Logger(TranscriptionService.name);
   private readonly maxUploadSizeMb: number;
   private readonly maxTranslationChars: number;
+  private readonly liveSessionQuotaUnits: number;
+  private readonly liveMaxMinutes: number;
 
   constructor(
     private readonly openAiService: OpenAiService,
@@ -46,6 +48,21 @@ export class TranscriptionService {
     // larga se traduce con el mismo pipeline y tiene el mismo riesgo de
     // fragmentos gigantes si no se pone techo.
     this.maxTranslationChars = Number(config.get<string>('MAX_TRANSLATION_CHARS') ?? 30000);
+    this.liveSessionQuotaUnits = Number(config.get<string>('LIVE_SESSION_QUOTA_UNITS') ?? 10);
+    this.liveMaxMinutes = Number(config.get<string>('LIVE_MAX_MINUTES') ?? 30);
+  }
+
+  /**
+   * Abre una sesión de traducción en vivo: devuelve un token efímero para que
+   * el NAVEGADOR se conecte directo a OpenAI por WebRTC (el audio no pasa por
+   * este servidor, y la API key nunca sale de aquí). Se cobra una cantidad
+   * fija de cupo por sesión — el gasto real de OpenAI es por minuto de audio,
+   * y el frontend corta la sesión al llegar a su duración máxima.
+   */
+  async createLiveSession(userId: string): Promise<{ clientSecret: string; maxMinutes: number }> {
+    await this.quotaService.consume(userId, this.liveSessionQuotaUnits, 'traducción en vivo');
+    const clientSecret = await this.openAiService.createTranslationClientSecret(userId, 'es');
+    return { clientSecret, maxMinutes: this.liveMaxMinutes };
   }
 
   validateExtension(fileName: string): string {
@@ -127,6 +144,7 @@ export class TranscriptionService {
       translatedFileName: toTranscriptFileName(originalName),
       mimeType: 'text/plain',
       fileBase64: Buffer.from(translatedText, 'utf-8').toString('base64'),
+      translatedText,
       sourceChars: transcript.length,
       chunks: chunkCount,
     };

@@ -84,6 +84,8 @@ export interface TranslationResult {
   mimeType: string;
   /** El archivo traducido, en el formato original, codificado en base64. */
   fileBase64: string;
+  /** El texto traducido, para mostrar una vista previa sin tener que abrir el archivo. */
+  translatedText: string;
   sourceChars: number;
   /** En cuántos fragmentos se dividió el documento para traducirlo. */
   chunks: number;
@@ -158,6 +160,7 @@ export class TranslationService {
       translatedFileName: toTranslatedFileName(originalName, outputExtension),
       mimeType,
       fileBase64: bytes.toString('base64'),
+      translatedText,
       sourceChars: text.length,
       chunks: chunkCount,
     };

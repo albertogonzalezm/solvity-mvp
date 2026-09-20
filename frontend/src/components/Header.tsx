@@ -1,6 +1,10 @@
 import { useAuth } from '../auth/AuthContext';
 
-export default function Header() {
+interface Props {
+  onLogin?: () => void;
+}
+
+export default function Header({ onLogin }: Props) {
   const { user, logout } = useAuth();
 
   return (
@@ -24,7 +28,7 @@ export default function Header() {
             height: 10,
             borderRadius: '50%',
             background: 'var(--color-agent)',
-            boxShadow: '0 0 0 4px rgba(111, 227, 196, 0.15)',
+            boxShadow: '0 0 0 4px rgba(11, 138, 114, 0.15)',
           }}
         />
         <div>
@@ -65,6 +69,24 @@ export default function Header() {
             Cerrar sesión
           </button>
         </div>
+      )}
+
+      {!user && onLogin && (
+        <button
+          onClick={onLogin}
+          style={{
+            background: 'var(--color-accent)',
+            color: '#1a1200',
+            border: 'none',
+            borderRadius: 'var(--radius-md)',
+            padding: '6px 14px',
+            cursor: 'pointer',
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          Ingresar
+        </button>
       )}
     </header>
   );
