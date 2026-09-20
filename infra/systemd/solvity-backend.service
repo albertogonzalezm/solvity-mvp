@@ -17,6 +17,13 @@ Documentation=https://github.com/albertogonzalezm/solvity-mvp
 # aplicar las migraciones.
 After=network-online.target postgresql.service redis-server.service
 Wants=network-online.target postgresql.service redis-server.service
+# (Estas dos claves van en [Unit]: en [Service] systemd las ignora y avisa
+# "Unknown key".)
+# Si falla 5 veces en 60s, systemd se rinde en vez de reintentar en bucle.
+# Sin esto, un error de configuración genera reintentos infinitos que llenan
+# el disco de logs.
+StartLimitBurst=5
+StartLimitIntervalSec=60
 
 [Service]
 Type=simple
@@ -36,11 +43,6 @@ ExecStart=/usr/bin/node dist/main.js
 
 Restart=always
 RestartSec=5
-# Si falla 5 veces en 60s, systemd se rinde en vez de reintentar en bucle.
-# Sin esto, un error de configuración genera reintentos infinitos que llenan
-# el disco de logs.
-StartLimitBurst=5
-StartLimitIntervalSec=60
 
 # Los logs van al journal del sistema (journalctl), no a archivos sueltos.
 StandardOutput=journal
