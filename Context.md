@@ -128,7 +128,7 @@ solvity-mvp/
 
 ## Qué falta (pendiente, en orden sugerido)
 
-1. **Dominio + HTTPS** — el usuario todavía no tiene dominio comprado. Cuando lo tenga: apuntar dos registros A (`@` y `www`) a `157.230.188.126`, cambiar `server_name _;` por el dominio real en `/etc/nginx/sites-available/solvity` del servidor, actualizar `FRONTEND_ORIGIN` en `/etc/solvity/backend.env`, y correr `sudo certbot --nginx -d tudominio.com -d www.tudominio.com` (docs/DESPLIEGUE.md pasos 2 y 7).
+1. ~~**Dominio + HTTPS**~~ — **HECHO (2026-09-20)**: `usesolvity.com` y `www.usesolvity.com` apuntan al Droplet, certificado de Let's Encrypt vía certbot (renovación automática), HTTP redirige a HTTPS, `FRONTEND_ORIGIN` actualizado. Era requisito para la traducción en vivo (Chrome solo permite capturar audio en páginas seguras).
 2. **Probar en producción lo que sigue sin ejercitarse**: traducción de documentos, transcripción de video, cupo diario de IA (`DAILY_AI_CALL_LIMIT`), y el diseño responsivo desde un celular real contra la IP pública (en local sí se probó y se corrigió un bug de CORS/localhost, ver más abajo).
 3. **Soporte para `.docx`** — descartado por ahora (decisión del usuario, 2026-09-03): agregarlo bien implica aislar tres operaciones en `child_process` por la misma fragilidad de `pdf-parse`/zlib que afecta a PDF (ver "Decisiones de diseño"). Se puede retomar si hace falta; la investigación de factibilidad ya está hecha.
 4. **`.mov` para transcripción** — descartado por ahora: la API de OpenAI no lo acepta directamente, haría falta convertirlo con `ffmpeg` en el servidor (una dependencia de sistema nueva, fuera de alcance para este MVP). Es el formato por defecto de video en iPhone, así que es una limitación real de uso, no solo teórica.
