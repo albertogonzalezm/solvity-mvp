@@ -65,6 +65,15 @@ export default function LiveView({ token, onActiveChange }: Props) {
 
   const start = async () => {
     setError(null);
+    // Chrome solo expone la captura de pantalla/audio en páginas seguras (HTTPS o
+    // localhost). Por HTTP con una IP, navigator.mediaDevices ni siquiera existe.
+    if (!window.isSecureContext) {
+      setError(
+        'La captura de audio solo funciona en páginas seguras (HTTPS). Esta página se abrió por ' +
+          'HTTP; hace falta un dominio con certificado, o abrirla desde localhost.',
+      );
+      return;
+    }
     if (!navigator.mediaDevices?.getDisplayMedia || typeof RTCPeerConnection === 'undefined') {
       setError(
         'Tu navegador no permite capturar audio del sistema. Usa Chrome o Edge en escritorio.',
