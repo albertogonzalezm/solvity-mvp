@@ -4,6 +4,7 @@ export interface PublicUser {
   id: string;
   email: string;
   fullName?: string;
+  emailVerified: boolean;
   onboardingCompleted: boolean;
   occupation: string | null;
   goals: string | null;
@@ -71,3 +72,22 @@ export async function updateProfileRequest(token: string, profile: ProfileInput)
   });
   return handleResponse<PublicUser>(res);
 }
+
+async function postJson<T>(path: string, body: unknown, token?: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  return handleResponse<T>(res);
+}
+
+export const verifyEmailRequest = (token: string) => postJson<{ verified: boolean }>('/auth/verify-email', { token });
+
+export const resendVerificationRequest = (authToken: string) =>
+  postJson<{ sent?: boolean; alreadyVerified?: boolean }>('/auth/resend-verification', {}, authToken);
+
+export const forgotPasswordRequest = (email: string) => postJson<{ ok: boolean }>('/auth/forgot-password', { email });
+
+export const resetPasswordRequest = (token: string, password: string) =>
+  postJson<{ ok: boolean }>('/auth/reset-password', { token, password });

@@ -9,6 +9,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string | undefined, acceptTerms: boolean) => Promise<void>;
+  refreshUser: () => Promise<void>;
   saveProfile: (profile: ProfileInput) => Promise<void>;
   logout: () => void;
 }
@@ -60,6 +61,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(accessToken, newUser);
   };
 
+  const refreshUser = async () => {
+    if (!token) return;
+    setUser(await meRequest(token));
+  };
+
   const saveProfile = async (profile: ProfileInput) => {
     if (!token) return;
     setUser(await updateProfileRequest(token, profile));
@@ -72,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, saveProfile, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, register, refreshUser, saveProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

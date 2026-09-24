@@ -14,6 +14,7 @@ export interface PublicUser {
   id: string;
   email: string;
   fullName?: string;
+  emailVerified: boolean;
   onboardingCompleted: boolean;
   occupation: string | null;
   goals: string | null;
@@ -84,6 +85,19 @@ export class UsersService {
     return (await this.findById(id))!;
   }
 
+  async markEmailVerified(id: string): Promise<void> {
+    await this.usersRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({ emailVerifiedAt: () => 'now()' })
+      .where('id = :id AND email_verified_at IS NULL', { id })
+      .execute();
+  }
+
+  async setPassword(id: string, password: string): Promise<void> {
+    await this.usersRepo.update(id, { passwordHash: await bcrypt.hash(password, SALT_ROUNDS) });
+  }
+
   /** Marca actividad, escribiendo a lo sumo una vez cada 10 minutos por usuario. */
   async touch(id: string): Promise<void> {
     await this.usersRepo
@@ -99,6 +113,7 @@ export class UsersService {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
+      emailVerified: user.emailVerifiedAt != null,
       onboardingCompleted: user.onboardingCompletedAt != null,
       occupation: user.occupation,
       goals: user.goals,

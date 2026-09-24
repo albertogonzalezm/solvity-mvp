@@ -29,6 +29,10 @@ export class User {
   @Column({ name: 'terms_accepted_at', type: 'timestamptz', nullable: true })
   termsAcceptedAt: Date | null;
 
+  /** Correo confirmado con el enlace enviado al registrarse. Las cuentas anteriores a este requisito quedaron verificadas. */
+  @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
+  emailVerifiedAt: Date | null;
+
   // Perfil del onboarding: se incluye en el system prompt como contexto.
   @Column({ type: 'varchar', length: 200, nullable: true })
   occupation: string | null;

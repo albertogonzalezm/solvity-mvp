@@ -1,5 +1,6 @@
 import { CSSProperties, FormEvent, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { forgotPasswordRequest } from './authApi';
 
 export default function AuthScreen({
   initialMode = 'login',
@@ -9,7 +10,8 @@ export default function AuthScreen({
   onBack?: () => void;
 }) {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
+  const [notice, setNotice] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -22,7 +24,10 @@ export default function AuthScreen({
     setError(null);
     setIsSubmitting(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'forgot') {
+        await forgotPasswordRequest(email);
+        setNotice('Si ese correo está registrado, te enviamos un enlace para crear una nueva contraseña. Revisa también el spam.');
+      } else if (mode === 'login') {
         await login(email, password);
       } else {
         await register(email, password, fullName || undefined, acceptTerms);
@@ -63,7 +68,7 @@ export default function AuthScreen({
             SOLVITY
           </div>
           <div style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
-            {mode === 'login' ? 'Ingresa a tu cuenta' : 'Crea tu cuenta'}
+            {mode === 'login' ? 'Ingresa a tu cuenta' : mode === 'forgot' ? 'Recupera tu contraseña' : 'Crea tu cuenta'}
           </div>
         </div>
 
@@ -84,7 +89,7 @@ export default function AuthScreen({
           required
           style={inputStyle}
         />
-        <input
+        {mode !== 'forgot' && <input
           type="password"
           placeholder="Contraseña"
           value={password}
@@ -92,7 +97,7 @@ export default function AuthScreen({
           required
           minLength={mode === 'register' ? 8 : undefined}
           style={inputStyle}
-        />
+        />}
 
         {mode === 'register' && (
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.4 }}>
@@ -118,6 +123,7 @@ export default function AuthScreen({
         )}
 
         {error && <div style={{ color: 'var(--color-error)', fontSize: 13 }}>{error}</div>}
+        {notice && <div style={{ color: 'var(--color-agent)', fontSize: 13 }}>{notice}</div>}
 
         <button
           type="submit"
@@ -133,14 +139,28 @@ export default function AuthScreen({
             opacity: isSubmitting ? 0.6 : 1,
           }}
         >
-          {mode === 'login' ? 'Ingresar' : 'Crear cuenta'}
+          {mode === 'login' ? 'Ingresar' : mode === 'forgot' ? 'Enviar enlace' : 'Crear cuenta'}
         </button>
+
+        {mode === 'login' && (
+          <button
+            type="button"
+            onClick={() => {
+              setMode('forgot');
+              setError(null);
+            }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', fontSize: 13, cursor: 'pointer' }}
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        )}
 
         <button
           type="button"
           onClick={() => {
-            setMode(mode === 'login' ? 'register' : 'login');
+            setMode(mode === 'register' ? 'login' : mode === 'login' ? 'register' : 'login');
             setError(null);
+            setNotice(null);
           }}
           style={{
             background: 'transparent',
@@ -150,7 +170,7 @@ export default function AuthScreen({
             cursor: 'pointer',
           }}
         >
-          {mode === 'login' ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Ingresa'}
+          {mode === 'login' ? '¿No tienes cuenta? Regístrate' : mode === 'forgot' ? '← Volver a ingresar' : '¿Ya tienes cuenta? Ingresa'}
         </button>
 
         {onBack && (

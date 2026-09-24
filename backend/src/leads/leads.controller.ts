@@ -60,7 +60,7 @@ export class LeadsController {
       this.mail
         .send(
           this.notifyTo,
-          `Nuevo diagnóstico B2B: ${lead.company}`,
+          `Nueva reunión B2B solicitada: ${lead.company}`,
           `<table cellpadding="4">${row('Empresa', lead.company)}${row('Empleados', lead.employees)}${row('Proceso a mejorar', lead.process)}${row('Nombre', lead.name)}${row('Correo', lead.email)}${row('WhatsApp', lead.whatsapp)}</table>`,
         )
         .catch((err) => this.logger.error(`No se pudo notificar el lead ${lead.id}: ${err}`));

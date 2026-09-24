@@ -19,9 +19,11 @@ const B2C_FEATURES = [
 ];
 
 const B2B_FEATURES = [
-  'Diagnóstico de necesidades y casos de uso.',
-  'Configuración de agentes IA para procesos específicos.',
-  'Socialización, adopción y seguimiento inicial.',
+  'Diagnóstico de procesos.',
+  'Configuración de un agente IA para un caso de uso.',
+  'Pruebas con el equipo.',
+  'Capacitación.',
+  'Un mes de acompañamiento.',
 ];
 
 export default function PlansView({ isLoggedIn, onStartB2C }: Props) {
@@ -79,9 +81,13 @@ export default function PlansView({ isLoggedIn, onStartB2C }: Props) {
                   .
                 </p>
               </>
+            ) : isLoggedIn ? (
+              <button disabled style={{ ...primaryButton, opacity: 0.5, cursor: 'not-allowed' }}>
+                Pago disponible pronto
+              </button>
             ) : (
               <button onClick={onStartB2C} style={primaryButton}>
-                {isLoggedIn ? 'Ir al chat' : 'Crear cuenta'}
+                Crear cuenta
               </button>
             )}
           </section>
@@ -89,13 +95,21 @@ export default function PlansView({ isLoggedIn, onStartB2C }: Props) {
           <section style={cardStyle}>
             <div style={{ ...tagStyle, color: 'var(--color-accent-text)' }}>B2B · EMPRESAS</div>
             <h2 style={titleStyle}>Acompañamiento para equipos</h2>
+            <div>
+              <span style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 700 }}>$2.200.000</span>
+              <span style={{ color: 'var(--color-text-muted)', fontSize: 14 }}> por implementación</span>
+            </div>
             <ul style={listStyle}>
               {B2B_FEATURES.map((f) => (
                 <li key={f}>{f}</li>
               ))}
             </ul>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-muted)' }}>
+              El precio final se confirma en la propuesta según el alcance. No se paga en línea: se factura y se
+              cobra por transferencia cuando aceptas la propuesta.
+            </p>
             <button onClick={() => setLeadOpen(true)} style={primaryButton}>
-              Solicita un diagnóstico
+              Agenda una reunión gratuita (30 min)
             </button>
           </section>
         </div>
@@ -135,7 +149,7 @@ function LeadModal({ onClose }: { onClose: () => void }) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Solicita un diagnóstico"
+      aria-label="Agenda una reunión gratuita"
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -164,12 +178,12 @@ function LeadModal({ onClose }: { onClose: () => void }) {
         {status === 'sent' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2 style={titleStyle}>¡Gracias!</h2>
-            <p style={{ margin: 0 }}>Recibimos tu solicitud. Te contactaremos pronto por correo o WhatsApp.</p>
+            <p style={{ margin: 0 }}>Te contactaremos en menos de 24 horas.</p>
             <button onClick={onClose} style={primaryButton}>Cerrar</button>
           </div>
         ) : (
           <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2 style={titleStyle}>Solicita un diagnóstico</h2>
+            <h2 style={titleStyle}>Agenda una reunión gratuita (30 min)</h2>
             <input required maxLength={200} placeholder="Empresa" value={form.company} onChange={set('company')} style={inputStyle} />
             <input required maxLength={50} placeholder="Número de empleados" inputMode="numeric" value={form.employees} onChange={set('employees')} style={inputStyle} />
             <textarea required rows={3} maxLength={2000} placeholder="Proceso que quieres mejorar" value={form.process} onChange={set('process')} style={{ ...inputStyle, resize: 'vertical' }} />

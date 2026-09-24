@@ -9,6 +9,7 @@ import TranscribeView from './components/TranscribeView';
 import LiveView from './components/LiveView';
 import TasksView from './components/TasksView';
 import LegalPage from './components/LegalPage';
+import { ResetPasswordPage, VerifyEmailGate, VerifyEmailPage } from './auth/AuthPages';
 import OnboardingScreen from './auth/OnboardingScreen';
 import PlansView from './components/PlansView';
 import { ChatMessage, ConversationSummary } from './types';
@@ -45,7 +46,8 @@ export default function App() {
   // Al iniciar sesión: trae la lista de conversaciones vigentes (máx. 5,
   // guardadas 48h). Si no hay ninguna, crea la primera automáticamente.
   useEffect(() => {
-    if (!token) return;
+    // Con el correo sin confirmar la API responde 403; se espera a que se verifique.
+    if (!token || !user?.emailVerified) return;
     setIsBootstrapping(true);
     listConversations(token)
       .then(async (list) => {
@@ -61,20 +63,23 @@ export default function App() {
       })
       .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Error al cargar'))
       .finally(() => setIsBootstrapping(false));
-  }, [token]);
+  }, [token, user?.emailVerified]);
 
   // Cuando cambia la conversación activa, trae sus mensajes.
   useEffect(() => {
-    if (!token || !activeId) return;
+    if (!token || !user?.emailVerified || !activeId) return;
     getConversation(activeId, token)
       .then(setMessages)
       .catch(() => setMessages([]));
-  }, [token, activeId]);
+  }, [token, user?.emailVerified, activeId]);
 
   // Páginas públicas de texto legal (Nginx ya devuelve index.html para cualquier ruta).
   const path = window.location.pathname.replace(/\/+$/, '');
   if (path === '/terminos') return <LegalPage page="terminos" />;
   if (path === '/privacidad') return <LegalPage page="privacidad" />;
+
+  if (path === '/verificar') return <VerifyEmailPage />;
+  if (path === '/restablecer') return <ResetPasswordPage />;
 
   if (isLoading) {
     return (
@@ -101,6 +106,11 @@ export default function App() {
         <PlansView isLoggedIn={false} onStartB2C={() => setAuthMode('register')} />
       </div>
     );
+  }
+
+  // Correo sin confirmar: no se puede usar la app hasta abrir el enlace enviado.
+  if (user && !user.emailVerified) {
+    return <VerifyEmailGate />;
   }
 
   // Primer ingreso (o cuenta anterior sin perfil): formulario corto antes de usar la app.
