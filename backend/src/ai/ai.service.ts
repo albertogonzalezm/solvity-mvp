@@ -15,6 +15,10 @@ import { TASK_FILTERS, TaskFilter, TasksService } from '../tasks/tasks.service';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 const MAX_TOOL_ROUNDS = 6;
+// El modelo puede "pensar" antes de responder y ese razonamiento cuenta contra
+// max_tokens: con 1024 se corta antes de llegar a las herramientas. El chat con
+// herramientas usa al menos este techo (solo se paga lo que se genera).
+const MIN_CHAT_MAX_TOKENS = 4096;
 
 // Personalidad y alcance del agente SOLVITY. Editar aquí cambia el
 // comportamiento de TODAS las conversaciones sin tocar el resto del código.
@@ -187,7 +191,15 @@ export class AiService {
     const messages: AnthropicTurn[] = turns.map((t) => ({ role: t.role, content: t.content }));
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const result = await this.callAnthropic(system, messages, this.maxTokens, TOOLS);
+      const result = await this.callAnthropic(
+        system,
+        messages,
+        Math.max(this.maxTokens, MIN_CHAT_MAX_TOKENS),
+        TOOLS,
+      );
+      if (result.stopReason === 'max_tokens' && !result.blocks.some((b) => b.type === 'text')) {
+        return 'Tu solicitud fue muy larga para procesarla de una vez. Divídela en partes más pequeñas e inténtalo de nuevo.';
+      }
       if (result.stopReason !== 'tool_use') return result.text;
 
       messages.push({ role: 'assistant', content: result.blocks });
