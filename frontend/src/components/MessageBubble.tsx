@@ -1,3 +1,5 @@
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { ChatMessage } from '../types';
 
 export default function MessageBubble({ message }: { message: ChatMessage }) {
@@ -36,13 +38,20 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
             padding: '10px 14px',
             fontSize: 14.5,
             lineHeight: 1.5,
-            whiteSpace: 'pre-wrap',
+            whiteSpace: isUser ? 'pre-wrap' : 'normal',
             // Sin esto, una URL o un token largo desborda la burbuja en celular.
             overflowWrap: 'anywhere',
             opacity: message.pending ? 0.6 : 1,
           }}
         >
-          {message.content}
+          {isUser ? (
+            message.content
+          ) : (
+            // Sin rehype-raw: el HTML crudo del modelo se ignora (seguridad).
+            <div className="markdown">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+            </div>
+          )}
         </div>
       </div>
     </div>

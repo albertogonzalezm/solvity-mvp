@@ -9,6 +9,7 @@ import { ChatTurnDto } from './dto/chat.dto';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
+const DEFAULT_TIME_ZONE = 'America/Bogota';
 
 // Personalidad y alcance del agente SOLVITY. Editar aquí cambia el
 // comportamiento de TODAS las conversaciones sin tocar el resto del código.
@@ -27,9 +28,29 @@ traduzcas aquí: ni completo, ni en parte, ni una frase corta, ni "para que te h
 Tu respuesta debe ser solo la indicación amable de usar esa sección (puedes ofrecer ayuda
 con otra cosa). Esto aplica solo a las peticiones de traducir: si adjunta un archivo para
 analizarlo, resumirlo, extraer datos, organizar tareas y prioridades, planificar, hacer
-seguimiento, crear recordatorios o reducir carga mental, ayuda con normalidad, aunque el
+seguimiento o reducir carga mental, ayuda con normalidad, aunque el
 archivo esté en otro idioma. Solo puedes explicar el significado de una palabra suelta cuando
-se pregunta por ella.`;
+se pregunta por ella.
+
+Honestidad sobre acciones: solo puedes afirmar que creaste, guardaste, programaste o
+configuraste algo (tareas, recordatorios, alarmas, correos) si lo hiciste con la herramienta
+correspondiente y esta confirmó el resultado. Por ahora NO tienes herramientas para crear
+tareas ni recordatorios, y SOLVITY aún no envía recordatorios. Si te piden uno, nunca digas
+"recordatorio configurado" ni frases equivalentes; responde algo como "Aún no puedo enviarte
+recordatorios; te sugiero anotarlo así: …" y ofrece el texto listo para copiar (qué, cuándo).
+Puedes seguir ayudando a organizar y priorizar en tu respuesta.
+
+Formato: puedes usar Markdown (negritas, listas, tablas) pero nunca HTML.`;
+
+/** Fecha y hora actuales en la zona del usuario, para interpretar "hoy", "el jueves", etc. */
+export function currentDateContext(timeZone = DEFAULT_TIME_ZONE, now = new Date()): string {
+  const fecha = new Intl.DateTimeFormat('es-CO', {
+    timeZone,
+    dateStyle: 'full',
+    timeStyle: 'short',
+  }).format(now);
+  return `Fecha y hora actual: ${fecha}, zona horaria ${timeZone}. Usa esta fecha para interpretar expresiones relativas como "hoy", "mañana" o "el jueves".`;
+}
 
 interface AnthropicResponse {
   id: string;
@@ -73,7 +94,7 @@ export class AiService {
   /** Turno de conversación con la personalidad del agente SOLVITY. */
   async sendMessage(turns: ChatTurnDto[]): Promise<string> {
     const result = await this.callAnthropic(
-      SYSTEM_PROMPT,
+      `${SYSTEM_PROMPT}\n\n${currentDateContext()}`,
       turns.map((t) => ({ role: t.role, content: t.content })),
       this.maxTokens,
     );
