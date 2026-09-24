@@ -28,13 +28,13 @@ export class TasksService {
    * - semana: vencen esta semana (lunes a domingo) + pendientes atrasadas.
    * - pendientes: todas las no hechas.
    */
-  async list(userId: string, filter: TaskFilter = 'todas'): Promise<Task[]> {
+  async list(userId: string, filter: TaskFilter = 'todas', timeZone?: string): Promise<Task[]> {
     const qb = this.repo.createQueryBuilder('t').where('t.user_id = :userId', { userId });
 
     if (filter === 'pendientes') {
       qb.andWhere("t.status = 'pendiente'");
     } else if (filter === 'hoy' || filter === 'semana') {
-      const { start, end } = filter === 'hoy' ? dayBounds() : weekBounds();
+      const { start, end } = filter === 'hoy' ? dayBounds(timeZone) : weekBounds(timeZone);
       qb.andWhere(
         new Brackets((w) => {
           w.where('t.due_at >= :start AND t.due_at < :end', { start, end }).orWhere(

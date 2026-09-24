@@ -1,16 +1,19 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { RegisterDto } from './dto/register.dto';
+import { ProfileDto, RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { PublicUser } from '../users/users.service';
+import { PublicUser, UsersService } from '../users/users.service';
 
 // Estas rutas no tienen sesión todavía, así que el throttler cuenta por IP.
 @UseGuards(ThrottlerGuard)
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly usersService: UsersService,
+  ) {}
 
   // 5 cuentas por hora y por IP: sin esto, cualquiera puede crear usuarios en
   // masa y cada usuario nuevo trae su propio cupo diario de IA.
@@ -32,5 +35,12 @@ export class AuthController {
   @Get('me')
   async me(@Req() req: { user: PublicUser }) {
     return req.user;
+  }
+
+  // Perfil del onboarding (ocupación, objetivos, horario y zona horaria).
+  @UseGuards(JwtAuthGuard)
+  @Put('profile')
+  async updateProfile(@Req() req: { user: PublicUser }, @Body() dto: ProfileDto) {
+    return this.usersService.toPublic(await this.usersService.updateProfile(req.user.id, dto));
   }
 }

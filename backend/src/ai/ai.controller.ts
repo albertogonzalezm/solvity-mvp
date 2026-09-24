@@ -33,7 +33,7 @@ export class AiController {
 
     const userTurn = { role: 'user' as const, content: dto.content };
 
-    const reply = await this.aiService.sendMessage([...existing.messages, userTurn], userId);
+    const reply = await this.aiService.sendMessage([...existing.messages, userTurn], req.user);
 
     const assistantTurn = { role: 'assistant' as const, content: reply };
     await this.conversationsService.appendTurns(userId, dto.conversationId, [

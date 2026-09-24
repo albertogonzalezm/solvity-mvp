@@ -8,6 +8,8 @@ import TranslateView from './components/TranslateView';
 import TranscribeView from './components/TranscribeView';
 import LiveView from './components/LiveView';
 import TasksView from './components/TasksView';
+import LegalPage from './components/LegalPage';
+import OnboardingScreen from './auth/OnboardingScreen';
 import PlansView from './components/PlansView';
 import { ChatMessage, ConversationSummary } from './types';
 import { UploadResult } from './services/filesApi';
@@ -26,7 +28,7 @@ function makeId() {
 }
 
 export default function App() {
-  const { token, isLoading } = useAuth();
+  const { token, user, isLoading } = useAuth();
   const [view, setView] = useState<View>('chat');
   // Sin sesión se ven los planes; 'login'/'register' abre el formulario.
   const [liveActive, setLiveActive] = useState(false);
@@ -69,6 +71,11 @@ export default function App() {
       .catch(() => setMessages([]));
   }, [token, activeId]);
 
+  // Páginas públicas de texto legal (Nginx ya devuelve index.html para cualquier ruta).
+  const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === '/terminos') return <LegalPage page="terminos" />;
+  if (path === '/privacidad') return <LegalPage page="privacidad" />;
+
   if (isLoading) {
     return (
       <div className="app-shell" style={centeredStyle}>
@@ -94,6 +101,11 @@ export default function App() {
         <PlansView isLoggedIn={false} onStartB2C={() => setAuthMode('register')} />
       </div>
     );
+  }
+
+  // Primer ingreso (o cuenta anterior sin perfil): formulario corto antes de usar la app.
+  if (user && !user.onboardingCompleted) {
+    return <OnboardingScreen />;
   }
 
   const handleSend = async (text: string, attachment?: UploadResult) => {

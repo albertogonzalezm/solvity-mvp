@@ -13,6 +13,7 @@ export default function AuthScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -24,7 +25,7 @@ export default function AuthScreen({
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register(email, password, fullName || undefined);
+        await register(email, password, fullName || undefined, acceptTerms);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Algo salió mal.');
@@ -92,6 +93,29 @@ export default function AuthScreen({
           minLength={mode === 'register' ? 8 : undefined}
           style={inputStyle}
         />
+
+        {mode === 'register' && (
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.4 }}>
+            <input
+              type="checkbox"
+              checked={acceptTerms}
+              onChange={(e) => setAcceptTerms(e.target.checked)}
+              required
+              style={{ width: 18, height: 18, marginTop: 1, flexShrink: 0, accentColor: 'var(--color-agent)' }}
+            />
+            <span>
+              Acepto los{' '}
+              <a href="/terminos" target="_blank" rel="noopener" style={{ color: 'var(--color-agent)' }}>
+                Términos
+              </a>{' '}
+              y la{' '}
+              <a href="/privacidad" target="_blank" rel="noopener" style={{ color: 'var(--color-agent)' }}>
+                Política de tratamiento de datos
+              </a>{' '}
+              (Ley 1581 de 2012)
+            </span>
+          </label>
+        )}
 
         {error && <div style={{ color: 'var(--color-error)', fontSize: 13 }}>{error}</div>}
 

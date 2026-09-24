@@ -31,7 +31,7 @@ export class TasksController {
     if (filter && !TASK_FILTERS.includes(filter as TaskFilter)) {
       throw new BadRequestException('Filtro inválido. Usa: hoy, semana o pendientes.');
     }
-    return { tasks: await this.tasks.list(req.user.id, filter as TaskFilter | undefined) };
+    return { tasks: await this.tasks.list(req.user.id, filter as TaskFilter | undefined, req.user.timeZone) };
   }
 
   @Post()

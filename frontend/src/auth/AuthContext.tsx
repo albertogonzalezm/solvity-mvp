@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
-import { PublicUser, loginRequest, registerRequest, meRequest } from './authApi';
+import { PublicUser, ProfileInput, loginRequest, registerRequest, meRequest, updateProfileRequest } from './authApi';
 
 const TOKEN_STORAGE_KEY = 'solvity_token';
 
@@ -8,7 +8,8 @@ interface AuthContextValue {
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, fullName?: string) => Promise<void>;
+  register: (email: string, password: string, fullName: string | undefined, acceptTerms: boolean) => Promise<void>;
+  saveProfile: (profile: ProfileInput) => Promise<void>;
   logout: () => void;
 }
 
@@ -49,9 +50,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(accessToken, loggedInUser);
   };
 
-  const register = async (email: string, password: string, fullName?: string) => {
-    const { accessToken, user: newUser } = await registerRequest(email, password, fullName);
+  const register = async (
+    email: string,
+    password: string,
+    fullName: string | undefined,
+    acceptTerms: boolean,
+  ) => {
+    const { accessToken, user: newUser } = await registerRequest(email, password, fullName, acceptTerms);
     persistSession(accessToken, newUser);
+  };
+
+  const saveProfile = async (profile: ProfileInput) => {
+    if (!token) return;
+    setUser(await updateProfileRequest(token, profile));
   };
 
   const logout = () => {
@@ -61,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, register, saveProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

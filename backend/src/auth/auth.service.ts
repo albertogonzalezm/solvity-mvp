@@ -15,7 +15,8 @@ export class AuthService {
   ) {}
 
   async register(email: string, password: string, fullName?: string): Promise<AuthResult> {
-    const user = await this.usersService.create(email, password, fullName);
+    // El DTO ya exige acceptTerms === true; llegar aquí significa que se aceptaron.
+    const user = await this.usersService.create(email, password, fullName, true);
     return this.buildAuthResult(user.id, this.usersService.toPublic(user));
   }
 

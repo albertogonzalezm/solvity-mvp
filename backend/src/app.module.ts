@@ -13,6 +13,8 @@ import { TranslationModule } from './translation/translation.module';
 import { TranscriptionModule } from './transcription/transcription.module';
 import { QuotaModule } from './quota/quota.module';
 import { TasksModule } from './tasks/tasks.module';
+import { LeadsModule } from './leads/leads.module';
+import { AdminModule } from './admin/admin.module';
 import { MailModule } from './mail/mail.module';
 import { buildDataSourceOptions } from './database.options';
 
@@ -48,6 +50,8 @@ import { buildDataSourceOptions } from './database.options';
     FilesModule,
     QuotaModule,
     TasksModule,
+    LeadsModule,
+    AdminModule,
     TranslationModule,
     TranscriptionModule,
     AiModule,

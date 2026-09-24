@@ -28,6 +28,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user) {
       throw new UnauthorizedException('Usuario no encontrado.');
     }
+    // Sin await: registrar la actividad no debe retrasar ni tumbar la request.
+    this.usersService.touch(user.id).catch(() => undefined);
     return this.usersService.toPublic(user);
   }
 }

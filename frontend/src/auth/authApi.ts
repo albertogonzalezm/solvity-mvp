@@ -4,6 +4,19 @@ export interface PublicUser {
   id: string;
   email: string;
   fullName?: string;
+  onboardingCompleted: boolean;
+  occupation: string | null;
+  goals: string | null;
+  workSchedule: string | null;
+  timeZone: string;
+  isAdmin: boolean;
+}
+
+export interface ProfileInput {
+  occupation: string;
+  goals: string;
+  workSchedule: string;
+  timeZone: string;
 }
 
 interface AuthResponse {
@@ -23,12 +36,13 @@ async function handleResponse<T>(res: Response): Promise<T> {
 export async function registerRequest(
   email: string,
   password: string,
-  fullName?: string,
+  fullName: string | undefined,
+  acceptTerms: boolean,
 ): Promise<AuthResponse> {
   const res = await fetch(`${API_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, fullName }),
+    body: JSON.stringify({ email, password, fullName, acceptTerms }),
   });
   return handleResponse<AuthResponse>(res);
 }
@@ -45,6 +59,15 @@ export async function loginRequest(email: string, password: string): Promise<Aut
 export async function meRequest(token: string): Promise<PublicUser> {
   const res = await fetch(`${API_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse<PublicUser>(res);
+}
+
+export async function updateProfileRequest(token: string, profile: ProfileInput): Promise<PublicUser> {
+  const res = await fetch(`${API_URL}/auth/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(profile),
   });
   return handleResponse<PublicUser>(res);
 }
