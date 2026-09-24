@@ -7,6 +7,7 @@ import ChatInput from './components/ChatInput';
 import TranslateView from './components/TranslateView';
 import TranscribeView from './components/TranscribeView';
 import LiveView from './components/LiveView';
+import TasksView from './components/TasksView';
 import PlansView from './components/PlansView';
 import { ChatMessage, ConversationSummary } from './types';
 import { UploadResult } from './services/filesApi';
@@ -232,6 +233,8 @@ export default function App() {
             </>
           ) : view === 'plans' ? (
             <PlansView isLoggedIn onStartB2C={() => setView('chat')} />
+          ) : view === 'tasks' ? (
+            <TasksView token={token} />
           ) : view === 'translate' ? (
             <TranslateView token={token} />
           ) : (

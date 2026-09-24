@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AiModule } from './ai/ai.module';
 import { UsersModule } from './users/users.module';
@@ -11,6 +12,8 @@ import { FilesModule } from './files/files.module';
 import { TranslationModule } from './translation/translation.module';
 import { TranscriptionModule } from './transcription/transcription.module';
 import { QuotaModule } from './quota/quota.module';
+import { TasksModule } from './tasks/tasks.module';
+import { MailModule } from './mail/mail.module';
 import { buildDataSourceOptions } from './database.options';
 
 @Module({
@@ -36,12 +39,15 @@ import { buildDataSourceOptions } from './database.options';
         req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`,
       errorMessage: 'Vas muy rápido. Espera un momento antes de volver a intentar.',
     }),
+    ScheduleModule.forRoot(),
     RedisModule,
+    MailModule,
     UsersModule,
     AuthModule,
     ConversationsModule,
     FilesModule,
     QuotaModule,
+    TasksModule,
     TranslationModule,
     TranscriptionModule,
     AiModule,

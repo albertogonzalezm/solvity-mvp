@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { DataSourceOptions } from 'typeorm';
+import { Task } from './tasks/task.entity';
 import { User } from './users/user.entity';
 
 /**
@@ -13,7 +14,7 @@ export function buildDataSourceOptions(databaseUrl: string | undefined): DataSou
   return {
     type: 'postgres',
     url: databaseUrl,
-    entities: [User],
+    entities: [User, Task],
     // El glob cubre .js y .ts porque en producción corre el compilado de
     // dist/ y el CLI puede correr sobre src/.
     migrations: [join(__dirname, 'migrations', '*{.ts,.js}')],

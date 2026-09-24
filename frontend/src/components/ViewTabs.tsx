@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export type View = 'chat' | 'translate' | 'transcribe' | 'live' | 'plans';
+export type View = 'chat' | 'tasks' | 'translate' | 'transcribe' | 'live' | 'plans';
 
 interface Props {
   view: View;
@@ -11,6 +11,7 @@ interface Props {
 
 const VIEWS: Array<{ id: View; icon: string; label: string; title: string }> = [
   { id: 'chat', icon: '💬', label: 'Chat', title: 'Chatear con el agente' },
+  { id: 'tasks', icon: '✅', label: 'Mis tareas', title: 'Ver y gestionar tus tareas' },
   {
     id: 'translate',
     icon: '🌐',
