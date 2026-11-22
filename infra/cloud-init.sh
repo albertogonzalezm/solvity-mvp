@@ -130,7 +130,10 @@ sudo -u "$USUARIO" -i bash -c "cd $RAIZ && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 ./i
 
 # ─── 7. Respaldo nocturno ────────────────────────────────────────────────────
 LINEA="0 3 * * * $RAIZ/infra/backup-db.sh >> $CASA/backups/backup.log 2>&1"
-( crontab -u "$USUARIO" -l 2>/dev/null | grep -v backup-db.sh; echo "$LINEA" ) | crontab -u "$USUARIO" -
+# Se escribe la tabla entera: en un servidor nuevo no hay nada que conservar.
+# (Leerla antes con `crontab -l` falla cuando aún no existe, y con set -e y
+# pipefail eso cortaba el script aquí, antes de crear solvity-terminar.)
+echo "$LINEA" | crontab -u "$USUARIO" -
 
 # ─── 8. Ayudante para el último paso ─────────────────────────────────────────
 cat > /usr/local/sbin/solvity-terminar <<EOF
