@@ -30,7 +30,10 @@ export class SpacesService {
    * Sube el archivo a Spaces bajo el prefijo 'uploads/'. La expiración
    * automática a las 48h NO se hace aquí por código: se configura una
    * regla de "Lifecycle" en el panel de DigitalOcean sobre ese prefijo
-   * (ver README). Guardamos con ACL privado: nadie puede leerlo sin URL firmada.
+   * (ver README). El objeto queda privado porque el bucket lo es: nadie puede
+   * leerlo sin URL firmada. No se manda ACL a propósito: los buckets de Spaces
+   * y de Cloudflare R2 ya son privados por defecto, y R2 no maneja ACL por
+   * objeto, así que pedirla solo serviría para romper la subida allí.
    */
   async uploadObject(key: string, body: Buffer, contentType: string): Promise<void> {
     try {
@@ -40,7 +43,6 @@ export class SpacesService {
           Key: key,
           Body: body,
           ContentType: contentType,
-          ACL: 'private',
         }),
       );
     } catch (err) {
