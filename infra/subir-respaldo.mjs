@@ -34,9 +34,9 @@ const cliente = new S3Client({
 await cliente.send(
   new PutObjectCommand({
     Bucket: e.BACKUP_S3_BUCKET,
-    Key: `respaldos/${basename(archivo)}`,
+    Key: `backups/${basename(archivo)}`,
     Body: await readFile(archivo),
     ContentType: 'application/gzip',
   }),
 );
-console.log(`subido a ${e.BACKUP_S3_BUCKET}/respaldos/${basename(archivo)}`);
+console.log(`subido a ${e.BACKUP_S3_BUCKET}/backups/${basename(archivo)}`);
