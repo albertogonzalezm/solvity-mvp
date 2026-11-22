@@ -68,6 +68,29 @@ Si puedes gastar 6 dólares más, el Droplet de 2GB te ahorra el problema.
 
 ---
 
+## Atajo: todo de una vez con `infra/cloud-init.sh`
+
+Los pasos 3 a 8 se pueden hacer solos al crear el Droplet. En **Create →
+Droplet → Advanced options → Add initialization scripts** (o en `user_data`
+si se crea por la API), pega `infra/cloud-init.sh` después de reemplazar
+`__DOMINIO__` y `__DEPLOY_KEY__` (la llave privada de una deploy key de solo
+lectura; la pública va en GitHub → Settings → Deploy keys).
+
+El script clona, corre `setup-servidor.sh`, escribe `/etc/solvity/backend.env`
+con la `DATABASE_URL` y un `JWT_SECRET` nuevos, instala el servicio y Nginx,
+hace el primer despliegue y deja el respaldo nocturno en cron. Su avance
+queda en `/var/log/solvity-init.log`. Al terminar solo faltan dos cosas que
+no deben pasar por el script porque son secretos:
+
+```bash
+sudo nano /etc/solvity/backend.env    # ANTHROPIC_API_KEY, RESEND_API_KEY, etc.
+sudo solvity-terminar                 # reinicia el backend y pide el HTTPS
+```
+
+`solvity-terminar` necesita que el dominio ya apunte a la IP nueva (paso 2).
+Con Cloudflare, deja los registros en **DNS only** (nube gris) al menos
+mientras certbot emite el certificado.
+
 ## Paso 1 — Crear el Droplet
 
 En el panel de DigitalOcean: **Create → Droplet**.
@@ -230,10 +253,13 @@ Un `pg_dump` diario a las 3am, conservando 7 días. Solo respalda PostgreSQL,
 que es lo único con datos irrecuperables (los usuarios): las conversaciones
 viven en Redis y expiran a las 48h de todos modos.
 
-**Ojo con esto**: esos respaldos quedan en el mismo Droplet. Si el Droplet se
-pierde, se pierden con él. Para que sirvan de verdad hay que sacarlos de la
-máquina: activa los respaldos del Droplet en el panel de DigitalOcean, o copia
-los archivos a Spaces.
+**Ojo con esto**: un respaldo que vive en el Droplet se pierde con el Droplet.
+Ya pasó: DigitalOcean borró el primer servidor por falta de pago y con él la
+base de datos y todos sus `pg_dump`. Por eso `backup-db.sh` sube cada respaldo
+a un almacenamiento S3 si defines `BACKUP_S3_*` en `backend.env`. Usa **otro
+proveedor** que DigitalOcean (Cloudflare R2 tiene 10GB gratis), porque si la
+cuenta de DigitalOcean cae, Spaces y los respaldos del Droplet caen con ella.
+Y activa el cobro automático con tarjeta en DigitalOcean.
 
 ---
 

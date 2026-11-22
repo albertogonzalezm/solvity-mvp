@@ -51,7 +51,20 @@ find "$DESTINO" -name 'solvity-*.sql.gz' -mtime "+$DIAS_A_CONSERVAR" -delete
 
 echo "$(date -Is) OK: $ARCHIVO ($TAMANO bytes)"
 
-# NOTA: esto deja los respaldos en el mismo Droplet. Si el Droplet se pierde,
-# se pierden con él. Para que sirvan de verdad hay que sacarlos de la máquina:
-# activa los backups del Droplet en el panel de DigitalOcean (~1.20 USD/mes),
-# o copia estos archivos a Spaces.
+# ─── Copia fuera del servidor ────────────────────────────────────────────────
+# Una copia que vive en el mismo Droplet se pierde con el Droplet (ya pasó una
+# vez: DigitalOcean lo borró por falta de pago y con él todos los respaldos).
+# Si BACKUP_S3_* están definidas en backend.env, cada respaldo se sube también
+# a ese almacenamiento S3. Lo ideal es que sea de OTRO proveedor (Cloudflare
+# R2, Backblaze B2): si la cuenta de DigitalOcean cae, Spaces cae con ella.
+leer() { grep -E "^$1=" /etc/solvity/backend.env | cut -d= -f2- || true; }
+export BACKUP_S3_ENDPOINT="$(leer BACKUP_S3_ENDPOINT)"
+export BACKUP_S3_REGION="$(leer BACKUP_S3_REGION)"
+export BACKUP_S3_BUCKET="$(leer BACKUP_S3_BUCKET)"
+export BACKUP_S3_KEY="$(leer BACKUP_S3_KEY)"
+export BACKUP_S3_SECRET="$(leer BACKUP_S3_SECRET)"
+if [ -n "$BACKUP_S3_BUCKET" ] && [ -n "$BACKUP_S3_KEY" ]; then
+    node "$(dirname "$(readlink -f "$0")")/subir-respaldo.mjs" "$ARCHIVO"
+else
+    echo "$(date -Is) AVISO: BACKUP_S3_* sin definir; el respaldo solo quedó en este servidor" >&2
+fi
